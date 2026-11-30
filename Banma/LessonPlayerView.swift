@@ -261,7 +261,8 @@ struct NativeVideoPlayer: UIViewControllerRepresentable {
     let onFailed: () -> Void
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
-        let asset = AVURLAsset(url: url, options: [AVURLAssetHTTPHeaderFieldsKey: ["Cookie": "BDUSS=\(bduss)"]])
+        // 直链本身带签名；Cookie 用字符串 key 传（AVURLAssetHTTPHeaderFieldsKey 这个常量在部分 SDK 里 Swift 找不到，写字符串效果一样）
+        let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": ["Cookie": "BDUSS=\(bduss)"]])
         let item = AVPlayerItem(asset: asset)
         let player = AVPlayer(playerItem: item)
         let controller = AVPlayerViewController()
