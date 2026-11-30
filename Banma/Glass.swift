@@ -1,20 +1,33 @@
 import SwiftUI
 
-/// 毛玻璃效果：液态玻璃暂时拿掉（GitHub 的 macOS 26 机器排不上队，先用磨砂材质顶着，
-/// 以后再把 glassEffect 加回来）。接口不变，所有调用的地方不用改。
-/// 有颜色的用纯色，没颜色的用磨砂材质，保证字看得清。
+/// 液态玻璃：iOS 26/27 用系统原生的 glassEffect，老系统用磨砂材质或纯色兜底。
+/// 玻璃要放在最后加（先排好字和内边距，再套玻璃）。
 extension View {
     @ViewBuilder
     func banmaGlass(tint: Color? = nil, interactive: Bool = false, cornerRadius: CGFloat = 18) -> some View {
-        if let tint = tint {
+        if #available(iOS 26.0, *) {
+            if let tint = tint {
+                if interactive {
+                    self.glassEffect(.regular.tint(tint).interactive(), in: RoundedRectangle(cornerRadius: cornerRadius))
+                } else {
+                    self.glassEffect(.regular.tint(tint), in: RoundedRectangle(cornerRadius: cornerRadius))
+                }
+            } else if interactive {
+                self.glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: cornerRadius))
+            } else {
+                self.glassEffect(.regular, in: RoundedRectangle(cornerRadius: cornerRadius))
+            }
+        } else if let tint = tint {
+            // 老系统：有颜色的直接用纯色，保证字看得清
             self.background(tint, in: RoundedRectangle(cornerRadius: cornerRadius))
         } else {
+            // 老系统：没颜色的用磨砂材质
             self.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: cornerRadius))
         }
     }
 }
 
-/// 暖色背景：给毛玻璃一个透的东西看（淡淡的奶油 + 蜜桃渐变 + 两团柔光）。
+/// 暖色背景：给玻璃一个透的东西看（淡淡的奶油 + 蜜桃渐变 + 两团柔光）。
 struct BanmaBackground: View {
     var body: some View {
         ZStack {
