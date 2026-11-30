@@ -1,0 +1,32 @@
+name: Build IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode.app
+
+      - name: Build
+        run: |
+          xcodebuild -project Banma.xcodeproj -target Banma -sdk iphoneos -configuration Release CODE_SIGNING_ALLOWED=NO
+
+      - name: Package IPA
+        run: |
+          BUILT_DIR=$(xcodebuild -project Banma.xcodeproj -target Banma -sdk iphoneos -configuration Release -showBuildSettings | grep -m1 ' BUILT_PRODUCTS_DIR =' | sed 's/.*= //')
+          APP_PATH="$BUILT_DIR/Banma.app"
+          ls -la "$APP_PATH"
+          mkdir -p Payload
+          cp -r "$APP_PATH" Payload/
+          zip -r Banma-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Banma-unsigned-ipa
+          path: Banma-unsigned.ipa
+          retention-days: 7
