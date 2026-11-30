@@ -141,7 +141,7 @@ return "儿歌 \(String(format: "%02d", index))"
 static func baiduFolderURL(path: String) -> URL? {
 var components = URLComponents(string: "https://pan.baidu.com/disk/main")
 let encoded = path.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? path
-components?.fragment = "/all?path=" + encoded + "&vmode=list
+components?.fragment = "/all?path=" + encoded + "&vmode=list"
 return components?.url
 }
 
