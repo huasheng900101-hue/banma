@@ -117,8 +117,7 @@ struct HomeView: View {
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity)
                                 .padding()
-                                .background(Color.green.opacity(0.12))
-                                .clipShape(RoundedRectangle(cornerRadius: 16))
+                                .banmaGlass(tint: Color.green.opacity(0.15), cornerRadius: 16)
                         }
                     }
                     .padding(.horizontal)
@@ -139,6 +138,7 @@ struct HomeView: View {
                 }
                 .padding(.vertical)
             }
+            .background(BanmaBackground())
             .navigationTitle("斑马")
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: Subject.self) { subject in
@@ -191,8 +191,7 @@ struct TodayTaskCard: View {
                 }
             }
             .padding(12)
-            .background(Color(.secondarySystemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 18))
+            .banmaGlass(interactive: true, cornerRadius: 18)
         }
         .buttonStyle(.plain)
     }
@@ -224,8 +223,7 @@ struct SubjectCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .background(subject.softColor)
-        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .banmaGlass(tint: subject.softColor, cornerRadius: 18)
     }
 }
 
@@ -250,6 +248,7 @@ struct CourseBrowserView: View {
                 }
                 .padding()
             }
+            .background(BanmaBackground())
             .navigationTitle("课程")
             .navigationDestination(for: Subject.self) { subject in
                 LevelBrowserView(subject: subject)
@@ -287,6 +286,7 @@ struct LevelBrowserView: View {
                 .padding(.horizontal)
             }
         }
+        .background(BanmaBackground())
         .navigationTitle("\(subject.rawValue) · S\(level)")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -315,8 +315,7 @@ struct WeekCell: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
-        .background(Color(.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .banmaGlass(cornerRadius: 14)
     }
 }
 
@@ -361,6 +360,8 @@ struct WeekView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(BanmaBackground())
         .navigationTitle("\(ref.subject.rawValue) S\(ref.level) 第\(ref.week)周")
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(item: $playing) { target in
@@ -400,13 +401,13 @@ struct EncyclopediaView: View {
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(14)
-                            .background(Subject.encyclopedia.softColor)
-                            .clipShape(RoundedRectangle(cornerRadius: 18))
+                            .banmaGlass(tint: Subject.encyclopedia.softColor, cornerRadius: 18)
                         }
                     }
                 }
                 .padding()
             }
+            .background(BanmaBackground())
             .navigationTitle("百科")
             .navigationDestination(for: TopicRef.self) { ref in
                 EpisodeListView(topic: ref.name)
@@ -460,6 +461,8 @@ struct EpisodeListView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(BanmaBackground())
         .navigationTitle(topic)
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(item: $playing) { target in
@@ -504,6 +507,8 @@ struct RhymesView: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(BanmaBackground())
             .navigationTitle("英语儿歌")
             .fullScreenCover(item: $playing) { target in
                 LessonPlayerView(target: target)
@@ -520,6 +525,10 @@ struct ProfileView: View {
     @State private var showLogin = false
     @State private var showResetAlert = false
     @State private var rootPath = ""
+    @State private var checkingUpdate = false
+    @State private var updateAlert: String?
+    @State private var availableRelease: UpdateChecker.Release?
+    @State private var shareItem: ShareItem?""
 
     var body: some View {
         NavigationStack {
@@ -580,10 +589,28 @@ struct ProfileView: View {
                 }
 
                 Section("关于") {
-                    Text("斑马 1.1 · 给哈哈的学习小帮手")
-                        .foregroundStyle(.secondary)
+                    HStack {
+                        Text("当前版本")
+                        Spacer()
+                        Text("斑马 \(UpdateChecker.currentVersion)")
+                            .foregroundStyle(.secondary)
+                    }
+                    Button {
+                        checkForUpdate()
+                    } label: {
+                        HStack {
+                            Text(checkingUpdate ? "正在检查…" : "检查更新")
+                            Spacer()
+                            if checkingUpdate { ProgressView() }
+                        }
+                    }
+                    .disabled(checkingUpdate)
+                } footer: {
+                    Text("给哈哈的学习小帮手")
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(BanmaBackground())
             .navigationTitle("我的")
             .onAppear {
                 rootPath = settings.baiduRoot
@@ -597,6 +624,52 @@ struct ProfileView: View {
                 BaiduAPI.refreshLogin { name in settings.baiduUsername = name }
             }) {
                 BaiduLoginView()
+            }
+            .alert("检查更新", isPresented: Binding(get: { updateAlert != nil }, set: { if !$0 { updateAlert = nil } })) {
+                Button("好") { updateAlert = nil }
+            } message: {
+                if let updateAlert = updateAlert { Text(updateAlert) }
+            }
+            .sheet(item: $availableRelease) { release in
+                UpdateAvailableView(release: release, onDownload: {
+                    guard let url = release.ipaURL else {
+                        availableRelease = nil
+                        updateAlert = "新版本里没有安装包。"
+                        return
+                    }
+                    UpdateChecker.downloadIPA(from: url) { result in
+                        switch result {
+                        case .success(let fileURL):
+                            availableRelease = nil
+                            shareItem = ShareItem(url: fileURL)
+                        case .failure(let error):
+                            availableRelease = nil
+                            updateAlert = error.localizedDescription
+                        }
+                    }
+                }, onClose: {
+                    availableRelease = nil
+                })
+            }
+            .sheet(item: $shareItem) { item in
+                ShareSheet(url: item.url)
+            }
+        }
+    }
+
+    private func checkForUpdate() {
+        checkingUpdate = true
+        UpdateChecker.check { result in
+            checkingUpdate = false
+            switch result {
+            case .success(let release):
+                if let release = release {
+                    availableRelease = release
+                } else {
+                    updateAlert = "已经是最新版本啦"
+                }
+            case .failure(let error):
+                updateAlert = error.localizedDescription
             }
         }
     }

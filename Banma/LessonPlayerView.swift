@@ -156,6 +156,7 @@ struct LessonPlayerView: View {
                     DoneView(target: target) { dismiss() }
                 }
             }
+            .background(BanmaBackground())
             .navigationTitle(target.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -222,8 +223,7 @@ struct LessonPlayerView: View {
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
-                .background(target.accentColor)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .banmaGlass(tint: target.accentColor, interactive: true, cornerRadius: 16)
             }
             .padding()
             .background(Color(.systemBackground))
@@ -356,8 +356,7 @@ struct ReviewView: View {
                         .font(.headline)
                         .padding()
                         .frame(maxWidth: .infinity)
-                        .background(Color(.secondarySystemBackground))
-                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .banmaGlass(cornerRadius: 16)
                 }
 
                 Button("复习完了，打卡") {
@@ -368,8 +367,7 @@ struct ReviewView: View {
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
-                .background(target.accentColor)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .banmaGlass(tint: target.accentColor, interactive: true, cornerRadius: 16)
             }
             .padding()
         }
@@ -628,8 +626,7 @@ struct ReviewMaterialButton: View {
                     .foregroundStyle(.secondary)
             }
             .padding()
-            .background(Color(.secondarySystemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .banmaGlass(cornerRadius: 16)
         }
         .buttonStyle(.plain)
     }
@@ -658,8 +655,7 @@ struct DoneView: View {
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
-                .background(Color.yellow.opacity(0.2))
-                .clipShape(Capsule())
+                .banmaGlass(tint: Color.yellow.opacity(0.3), cornerRadius: 16)
             Spacer()
             Button("回到今日") {
                 onClose()
@@ -668,8 +664,7 @@ struct DoneView: View {
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
-            .background(target.accentColor)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .banmaGlass(tint: target.accentColor, interactive: true, cornerRadius: 16)
             .padding()
         }
     }
