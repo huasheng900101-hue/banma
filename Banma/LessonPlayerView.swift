@@ -1,5 +1,6 @@
 import SwiftUI
 import AVKit
+import AVFoundation
 import PDFKit
 
 // MARK: - 可播放的东西：课 / 百科集 / 儿歌
