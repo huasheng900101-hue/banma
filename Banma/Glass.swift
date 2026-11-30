@@ -1,11 +1,23 @@
 import SwiftUI
 
-/// 液态玻璃效果：当前是无玻璃版，先用磨砂材质代替。
-/// 玻璃上有颜色的地方用 tint 透出底色，没颜色的用透明磨砂。
+/// 液态玻璃效果：iOS 26+ 用系统 glassEffect，低版本用磨砂材质兜底。
+/// 玻璃上有颜色的地方用 tint 透出底色，没颜色的用透明玻璃。
 extension View {
     @ViewBuilder
     func banmaGlass(tint: Color? = nil, interactive: Bool = false, cornerRadius: CGFloat = 18) -> some View {
-        if let tint = tint {
+        if #available(iOS 26, *) {
+            if let tint = tint {
+                if interactive {
+                    self.glassEffect(.regular.tint(tint).interactive(), in: RoundedRectangle(cornerRadius: cornerRadius))
+                } else {
+                    self.glassEffect(.regular.tint(tint), in: RoundedRectangle(cornerRadius: cornerRadius))
+                }
+            } else if interactive {
+                self.glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: cornerRadius))
+            } else {
+                self.glassEffect(.regular, in: RoundedRectangle(cornerRadius: cornerRadius))
+            }
+        } else if let tint = tint {
             self.background(tint, in: RoundedRectangle(cornerRadius: cornerRadius))
         } else {
             self.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: cornerRadius))
@@ -13,7 +25,7 @@ extension View {
     }
 }
 
-/// 暖色背景：给磨砂一个透的东西看（淡淡的奶油 + 蜜桃渐变 + 两团柔光）。
+/// 暖色背景：给毛玻璃一个透的东西看（淡淡的奶油 + 蜜桃渐变 + 两团柔光）。
 struct BanmaBackground: View {
     var body: some View {
         ZStack {
