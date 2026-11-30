@@ -146,7 +146,18 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(baiduRoot, forKey: "banma.baiduRoot") }
     }
 
+    @Published var baiduUsername: String? {
+        didSet {
+            if let name = baiduUsername {
+                UserDefaults.standard.set(name, forKey: "banma.baiduUsername")
+            } else {
+                UserDefaults.standard.removeObject(forKey: "banma.baiduUsername")
+            }
+        }
+    }
+
     init() {
         baiduRoot = UserDefaults.standard.string(forKey: "banma.baiduRoot") ?? "/斑马全套"
+        baiduUsername = UserDefaults.standard.string(forKey: "banma.baiduUsername")
     }
 }

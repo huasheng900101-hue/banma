@@ -548,7 +548,19 @@ struct ProfileView: View {
                 }
 
                 Section("百度网盘") {
-                    Button("登录百度网盘") { showLogin = true }
+                    if let name = settings.baiduUsername {
+                        HStack {
+                            Text("已登录")
+                            Spacer()
+                            Text(name)
+                                .foregroundStyle(.secondary)
+                        }
+                        Button("退出登录", role: .destructive) {
+                            BaiduAPI.logout { settings.baiduUsername = nil }
+                        }
+                    } else {
+                        Button("登录百度网盘") { showLogin = true }
+                    }
                     HStack {
                         Text("斑马文件夹")
                         TextField("/斑马全套", text: $rootPath)
@@ -568,17 +580,22 @@ struct ProfileView: View {
                 }
 
                 Section("关于") {
-                    Text("斑马 1.0 · 给哈哈的学习小帮手")
+                    Text("斑马 1.1 · 给哈哈的学习小帮手")
                         .foregroundStyle(.secondary)
                 }
             }
             .navigationTitle("我的")
-            .onAppear { rootPath = settings.baiduRoot }
+            .onAppear {
+                rootPath = settings.baiduRoot
+                BaiduAPI.refreshLogin { name in settings.baiduUsername = name }
+            }
             .alert("确定要清除全部学习记录吗？", isPresented: $showResetAlert) {
                 Button("清除", role: .destructive) { progress.reset() }
                 Button("取消", role: .cancel) {}
             }
-            .sheet(isPresented: $showLogin) {
+            .sheet(isPresented: $showLogin, onDismiss: {
+                BaiduAPI.refreshLogin { name in settings.baiduUsername = name }
+            }) {
                 BaiduLoginView()
             }
         }
