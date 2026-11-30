@@ -11,6 +11,7 @@
 		54237E933FEA957C95474F1D = {isa = PBXBuildFile; fileRef = 1F3C7291A418BB1EFB8FB16E; };
 		AA6265EA4B5D65846FD41DA4 = {isa = PBXBuildFile; fileRef = C246AF7CA2F5741B460B4ECA; };
 		268CA593488D8C52D6BE6259 = {isa = PBXBuildFile; fileRef = E84BD352F5AD90D8FC1FFD67; };
+		0D69BAE0D027BF3FAA75938E = {isa = PBXBuildFile; fileRef = 8F5D7B1D57D02CF59DCF19E5; };
 		0E19E7622670C6138A71DE73 = {isa = PBXBuildFile; fileRef = 6C81EF4F5FD406C72E0BD836; };
 		A896D487829671AE02EE6522 = {isa = PBXBuildFile; fileRef = 5D2AF4004B4E57B889EB7870; };
 		1D6461717E964E06CF468A6F = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
@@ -19,6 +20,7 @@
 		1F3C7291A418BB1EFB8FB16E = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		C246AF7CA2F5741B460B4ECA = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LessonPlayerView.swift; sourceTree = "<group>"; };
 		E84BD352F5AD90D8FC1FFD67 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaiduWebView.swift; sourceTree = "<group>"; };
+		8F5D7B1D57D02CF59DCF19E5 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaiduAPI.swift; sourceTree = "<group>"; };
 		6C81EF4F5FD406C72E0BD836 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		911711BD208CA397D195DDDC = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		87E6FAF2C5C93D5A405ED6CA = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Banma.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -48,6 +50,7 @@
 				1F3C7291A418BB1EFB8FB16E,
 				C246AF7CA2F5741B460B4ECA,
 				E84BD352F5AD90D8FC1FFD67,
+				8F5D7B1D57D02CF59DCF19E5,
 				6C81EF4F5FD406C72E0BD836,
 				911711BD208CA397D195DDDC,
 			);
@@ -124,6 +127,7 @@
 				54237E933FEA957C95474F1D,
 				AA6265EA4B5D65846FD41DA4,
 				268CA593488D8C52D6BE6259,
+				0D69BAE0D027BF3FAA75938E,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -181,11 +185,11 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Banma/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.dream.banma;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMBED_LIBRARIES_WITH_INSTALL = YES;
@@ -204,11 +208,11 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Banma/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.dream.banma;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMBED_LIBRARIES_WITH_INSTALL = YES;
