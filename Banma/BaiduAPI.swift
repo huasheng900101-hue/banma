@@ -21,8 +21,8 @@ enum BaiduAPI {
                 return "还没登录百度网盘，先去“我的”里登录。"
             case .network:
                 return "网络不太好，点重试再试一次。"
-            case .api:
-                return "网盘那边打不开这个文件，请检查登录和文件夹路径。"
+            case .api(let code):
+                return "网盘那边打不开这个文件（错误 \(code)），请检查登录和文件夹路径。"
             case .fileNotFound(let path):
                 return "网盘里没找到这个文件：\(path)"
             case .signFailed:
@@ -265,6 +265,157 @@ enum BaiduAPI {
                         if let url = map[entry.fs_id] { completion(.success(url)) }
                         else { completion(.failure(.badResponse)) }
                     }
+                }
+            }
+        }
+    }
+
+    // MARK: - 动态找文件夹（网盘里的名字经常带【完结】之类的前后缀，硬写名字不可靠）
+    // 做法：列出父文件夹，按内容找子文件夹，而不是拼一个写死的名字。
+
+    /// 在父文件夹里找一个子文件夹（按名字判断），返回完整路径。
+    static func resolveChildFolder(parent: String, match: @escaping (String) -> Bool, bduss: String, completion: @escaping (Result<String, BaiduError>) -> Void) {
+        list(dir: parent, bduss: bduss) { result in
+            switch result {
+            case .failure(let error):
+                completion(.failure(error))
+            case .success(let entries):
+                if let entry = entries.first(where: { $0.isDirectory && match($0.server_filename) }) {
+                    completion(.success(parent + "/" + entry.server_filename))
+                } else {
+                    completion(.failure(.fileNotFound(parent)))
+                }
+            }
+        }
+    }
+
+    /// 名字里“第”后面跟的第一个数字（“第01周”→1，“第1单元”→1）。
+    static func numberAfterDi(_ name: String) -> Int? {
+        guard let idx = name.firstIndex(of: "第") else { return nil }
+        let digits = name[name.index(after: idx)...].prefix(while: { $0.isNumber })
+        return Int(digits)
+    }
+
+    /// 从名字里提取“第N周”的 N（支持“第01周”“第1周”）。
+    static func weekNumber(in name: String) -> Int? {
+        guard name.contains("周"), let start = name.range(of: "第")?.upperBound,
+              let end = name.range(of: "周", options: .backwards)?.lowerBound, start < end else { return nil }
+        return Int(name[start..<end].filter(\.isNumber))
+    }
+
+    /// 从名字里提取“第U单元-第W周”的 (U, W)。
+    static func unitWeek(in name: String) -> (unit: Int, week: Int)? {
+        let parts = name.split(separator: "-")
+        guard parts.count == 2,
+              let unit = numberAfterDi(String(parts[0])),
+              let week = numberAfterDi(String(parts[1])),
+              parts[1].contains("周") else { return nil }
+        return (unit, week)
+    }
+
+    /// 找某一周的文件夹：级别文件夹 →（合并命名 / 直接是周 / 单元里找周）。
+    static func resolveLessonFolder(root: String, subject: Subject, level: Int, week: Int, bduss: String, completion: @escaping (Result<String, BaiduError>) -> Void) {
+        let subjectPath = root + "/" + Catalog.subjectFolder(subject)
+        resolveChildFolder(parent: subjectPath, match: { $0.contains("S\(level)") }, bduss: bduss) { result in
+            switch result {
+            case .failure(let error):
+                completion(.failure(error))
+            case .success(let levelPath):
+                list(dir: levelPath, bduss: bduss) { result in
+                    switch result {
+                    case .failure(let error):
+                        completion(.failure(error))
+                    case .success(let entries):
+                        let dirs = entries.filter(\.isDirectory)
+                        let unit = (week - 1) / 4 + 1
+                        let weekInUnit = (week - 1) % 4 + 1
+                        if let entry = dirs.first(where: { unitWeek(in: $0.server_filename) == (unit, weekInUnit) }) {
+                            completion(.success(levelPath + "/" + entry.server_filename)); return
+                        }
+                        if let entry = dirs.first(where: { !$0.server_filename.contains("单元") && weekNumber(in: $0.server_filename) == week }) {
+                            completion(.success(levelPath + "/" + entry.server_filename)); return
+                        }
+                        if let unitEntry = dirs.first(where: { $0.server_filename.contains("单元") && !$0.server_filename.contains("-") && numberAfterDi($0.server_filename) == unit }) {
+                            let unitPath = levelPath + "/" + unitEntry.server_filename
+                            list(dir: unitPath, bduss: bduss) { result in
+                                switch result {
+                                case .failure(let error):
+                                    completion(.failure(error))
+                                case .success(let sub):
+                                    if let entry = sub.first(where: { $0.isDirectory && weekNumber(in: $0.server_filename) == weekInUnit }) {
+                                        completion(.success(unitPath + "/" + entry.server_filename))
+                                    } else {
+                                        completion(.failure(.fileNotFound(unitPath)))
+                                    }
+                                }
+                            }
+                            return
+                        }
+                        completion(.failure(.fileNotFound(levelPath)))
+                    }
+                }
+            }
+        }
+    }
+
+    /// 找百科某主题的文件夹：根目录找含“斑马百科”的，再找含主题名的。
+    static func resolveEncyclopediaTopicFolder(root: String, topic: String, bduss: String, completion: @escaping (Result<String, BaiduError>) -> Void) {
+        resolveChildFolder(parent: root, match: { $0.contains("斑马百科") }, bduss: bduss) { result in
+            switch result {
+            case .failure(let error):
+                completion(.failure(error))
+            case .success(let baikePath):
+                let needle = topic == "mini百科" ? "mini" : topic
+                resolveChildFolder(parent: baikePath, match: { $0.contains(needle) }, bduss: bduss, completion: completion)
+            }
+        }
+    }
+
+    /// 找单词卡某年龄组的文件夹：英语文件夹找含“单词卡”的，再找含年龄段的。
+    static func resolveWordCardFolder(root: String, ageGroup: String, bduss: String, completion: @escaping (Result<String, BaiduError>) -> Void) {
+        let range = ageGroup.split(separator: "岁").first.map(String.init) ?? ageGroup
+        resolveChildFolder(parent: root + "/" + Catalog.subjectFolder(.english), match: { $0.contains("单词卡") }, bduss: bduss) { result in
+            switch result {
+            case .failure(let error):
+                completion(.failure(error))
+            case .success(let cardsPath):
+                resolveChildFolder(parent: cardsPath, match: { $0.contains(range) }, bduss: bduss, completion: completion)
+            }
+        }
+    }
+
+    /// 找思维 S1 的级别文件夹。
+    static func resolveThinkingS1Folder(root: String, bduss: String, completion: @escaping (Result<String, BaiduError>) -> Void) {
+        resolveChildFolder(parent: root + "/" + Catalog.subjectFolder(.thinking), match: { $0.contains("S1") }, bduss: bduss, completion: completion)
+    }
+
+    /// 找思维 S1 的配套 PDF：先在单元文件夹里找 .pdf，没有再去 S1 根目录找。
+    static func resolveThinkingPDF(root: String, kind: ThinkingPDFKind, bduss: String, completion: @escaping (Result<URL, BaiduError>) -> Void) {
+        resolveThinkingS1Folder(root: root, bduss: bduss) { result in
+            switch result {
+            case .failure(let error):
+                completion(.failure(error))
+            case .success(let s1Path):
+                switch kind {
+                case .unit(let unit):
+                    let fileName = "第\(unit)单元.pdf"
+                    resolveChildFolder(parent: s1Path, match: { $0.contains("单元") && !$0.contains("-") && numberAfterDi($0) == unit }, bduss: bduss) { result in
+                        switch result {
+                        case .failure:
+                            resolveFile(folder: s1Path, match: { $0 == fileName }, bduss: bduss, completion: completion)
+                        case .success(let unitPath):
+                            resolveFile(folder: unitPath, match: { $0 == fileName }, bduss: bduss) { result in
+                                switch result {
+                                case .success(let url):
+                                    completion(.success(url))
+                                case .failure:
+                                    resolveFile(folder: s1Path, match: { $0 == fileName }, bduss: bduss, completion: completion)
+                                }
+                            }
+                        }
+                    }
+                case .month(let month):
+                    resolveFile(folder: s1Path, match: { $0 == "S1第\(month)月.pdf" }, bduss: bduss, completion: completion)
                 }
             }
         }

@@ -9,12 +9,14 @@ enum PlayTarget: Identifiable {
     case lesson(Lesson)
     case episode(Episode)
     case rhyme(Rhyme)
+    case panda(PandaEpisode)
 
     var id: String {
         switch self {
         case .lesson(let l): return l.id
         case .episode(let e): return e.id
         case .rhyme(let r): return r.id
+        case .panda(let p): return p.id
         }
     }
 
@@ -23,6 +25,7 @@ enum PlayTarget: Identifiable {
         case .lesson(let l): return l.displayName
         case .episode(let e): return e.displayName
         case .rhyme(let r): return r.title
+        case .panda(let p): return p.displayName
         }
     }
 
@@ -31,6 +34,7 @@ enum PlayTarget: Identifiable {
         case .lesson: return "视频课 · 约 7–15 分钟"
         case .episode: return "百科视频 · 约 10 分钟"
         case .rhyme: return "英语儿歌 · 约 2 分钟"
+        case .panda: return "熊猫博士 · 约 10 分钟"
         }
     }
 
@@ -39,6 +43,7 @@ enum PlayTarget: Identifiable {
         case .lesson(let l): return l.subject.color
         case .episode: return Subject.encyclopedia.color
         case .rhyme: return Subject.english.color
+        case .panda: return Catalog.pandaColor
         }
     }
 
@@ -47,18 +52,25 @@ enum PlayTarget: Identifiable {
         case .lesson(let l): return l.subject.symbol
         case .episode: return Subject.encyclopedia.symbol
         case .rhyme: return "music.note"
+        case .panda: return "pawprint.fill"
         }
     }
 
-    /// 要打开的网盘文件夹路径
-    func folderPath(root: String) -> String {
+    /// 要打开的网盘文件夹路径（动态找：网盘里的名字经常带前后缀，硬拼不可靠）
+    func resolveFolderPath(root: String, bduss: String, completion: @escaping (Result<String, BaiduAPI.BaiduError>) -> Void) {
         switch self {
         case .lesson(let l):
-            return Catalog.weekFolderPath(root: root, subject: l.subject, level: l.level, week: l.week)
+            BaiduAPI.resolveLessonFolder(root: root, subject: l.subject, level: l.level, week: l.week, bduss: bduss, completion: completion)
         case .episode(let e):
-            return Catalog.encyclopediaTopicPath(root: root, topic: e.topic)
+            BaiduAPI.resolveEncyclopediaTopicFolder(root: root, topic: e.topic, bduss: bduss, completion: completion)
         case .rhyme:
-            return Catalog.rhymesPath(root: root)
+            completion(.success(Catalog.rhymesPath(root: root)))
+        case .panda(let p):
+            if p.topic.isEmpty {
+                completion(.success(Catalog.pandaRootPath(root: root)))
+            } else {
+                completion(.success(Catalog.pandaTopicPath(root: root, topic: p.topic)))
+            }
         }
     }
 
@@ -72,6 +84,9 @@ enum PlayTarget: Identifiable {
             return firstPart == String(e.index)
         case .rhyme(let r):
             return firstPart == String(format: "%02d", r.index)
+        case .panda(let p):
+            if let fileName = p.fileName { return name == fileName }
+            return Catalog.pandaFileNumber(name) == p.index
         }
     }
 
@@ -86,6 +101,8 @@ enum PlayTarget: Identifiable {
         case .rhyme(let r):
             guard let known = Catalog.knownRhymeTitles[r.index] else { return nil }
             return "\(String(format: "%02d", r.index)).\(known).mp4"
+        case .panda(let p):
+            return p.fileName
         }
     }
 
@@ -122,6 +139,23 @@ extension ProgressStore {
         }
         return nil
     }
+
+    /// 下一集没看完的熊猫博士（按主题顺序找）
+    func nextPandaEpisode() -> PandaEpisode? {
+        for (topic, indices) in Catalog.pandaTopics {
+            for index in indices {
+                let fileName: String? = (topic == "25.汽车的小秘密" && index == 0) ? "熊猫博士看世界：汽车的小秘密.mp4" : nil
+                let episode = PandaEpisode(topic: topic, index: index, title: index == 0 ? "介绍" : "第\(index)集", fileName: fileName)
+                if !completed.contains(episode.id) { return episode }
+            }
+        }
+        return nil
+    }
+
+    /// 某个熊猫博士主题看完了几集
+    func completedInPandaTopic(_ topic: String) -> Int {
+        completed.filter { $0.hasPrefix("panda-\(topic)-") }.count
+    }
 }
 
 // MARK: - 播放页：看视频 → 复习 → 打卡
@@ -135,6 +169,7 @@ struct LessonPlayerView: View {
     @State private var stage: Stage = .watching
     @State private var loadState: VideoLoadState = .loading
     @State private var useWebFallback = false
+    @State private var resolvedFolder: String?
 
     enum Stage { case watching, reviewing, done }
 
@@ -171,14 +206,15 @@ struct LessonPlayerView: View {
         VStack(spacing: 0) {
             Group {
                 if useWebFallback {
-                    if let url = Catalog.baiduFolderURL(path: target.folderPath(root: settings.baiduRoot)) {
+                    if let folder = resolvedFolder, let url = Catalog.baiduFolderURL(path: folder) {
                         BaiduWebView(url: url, autoOpenFileName: target.autoOpenFileName) {
                             // 网页里视频播完了，自动进复习
                             stage = .reviewing
                         }
                     } else {
-                        Text("打不开这个文件夹，检查一下网盘路径。")
-                            .padding()
+                        BaiduWebView(url: Catalog.baiduHomeURL, autoOpenFileName: nil) {
+                            stage = .reviewing
+                        }
                     }
                 } else {
                     switch loadState {
@@ -231,7 +267,7 @@ struct LessonPlayerView: View {
         .onAppear { loadVideo() }
     }
 
-    /// 直接拿视频的直链，不经过百度网页
+    /// 直接拿视频的直链，不经过百度网页（先动态找到文件夹，再找文件）
     private func loadVideo() {
         loadState = .loading
         useWebFallback = false
@@ -240,12 +276,20 @@ struct LessonPlayerView: View {
                 loadState = .failed("还没登录百度网盘，先去“我的”里登录。")
                 return
             }
-            BaiduAPI.resolveFile(folder: target.folderPath(root: settings.baiduRoot), match: target.matchesFileName, bduss: bduss) { result in
+            target.resolveFolderPath(root: settings.baiduRoot, bduss: bduss) { result in
                 switch result {
-                case .success(let url):
-                    loadState = .ready(url, bduss)
                 case .failure(let error):
                     loadState = .failed(error.localizedDescription)
+                case .success(let folder):
+                    resolvedFolder = folder
+                    BaiduAPI.resolveFile(folder: folder, match: target.matchesFileName, bduss: bduss) { result in
+                        switch result {
+                        case .success(let url):
+                            loadState = .ready(url, bduss)
+                        case .failure(let error):
+                            loadState = .failed(error.localizedDescription)
+                        }
+                    }
                 }
             }
         }
@@ -296,11 +340,16 @@ struct NativeVideoPlayer: UIViewControllerRepresentable {
 
 // MARK: - 复习页
 
+/// 思维 S1 的配套 PDF 种类（文件夹动态找，见 BaiduAPI.resolveThinkingPDF）
+enum ThinkingPDFKind {
+    case unit(Int)
+    case month(Int)
+}
+
 struct PDFTarget: Identifiable {
     let id = UUID()
     let title: String
-    let folder: String
-    let fileName: String
+    let kind: ThinkingPDFKind
 }
 
 struct ReviewView: View {
@@ -344,12 +393,12 @@ struct ReviewView: View {
                     if week <= 32 {
                         let unit = (week - 1) / 4 + 1
                         ReviewMaterialButton(title: "第\(unit)单元练习", subtitle: "配套 PDF · 点开直接看") {
-                            pdfTarget = PDFTarget(title: "第\(unit)单元练习", folder: settings.baiduRoot + "/斑马思维/斑马思维S1", fileName: "第\(unit)单元.pdf")
+                            pdfTarget = PDFTarget(title: "第\(unit)单元练习", kind: .unit(unit))
                         }
                     }
                     let month = (week - 1) / 12 + 1
                     ReviewMaterialButton(title: "S1第\(month)月练习", subtitle: "配套 PDF · 点开直接看") {
-                        pdfTarget = PDFTarget(title: "S1第\(month)月练习", folder: settings.baiduRoot + "/斑马思维/斑马思维S1", fileName: "S1第\(month)月.pdf")
+                        pdfTarget = PDFTarget(title: "S1第\(month)月练习", kind: .month(month))
                     }
                 case .plain:
                     Text("想一想这节课学到了什么，跟爸爸妈妈讲一讲吧。")
@@ -456,16 +505,23 @@ struct WordCardGalleryView: View {
                 state = .failed("还没登录百度网盘，先去“我的”里登录。")
                 return
             }
-            BaiduAPI.resolveImages(folder: Catalog.wordCardPath(root: settings.baiduRoot, ageGroup: ageGroup), bduss: bduss) { result in
+            BaiduAPI.resolveWordCardFolder(root: settings.baiduRoot, ageGroup: ageGroup, bduss: bduss) { result in
                 switch result {
-                case .success(let urls):
-                    if urls.isEmpty {
-                        state = .failed("这个文件夹里没有单词卡图片。")
-                    } else {
-                        state = .ready(urls, bduss)
-                    }
                 case .failure(let error):
                     state = .failed(error.localizedDescription)
+                case .success(let folder):
+                    BaiduAPI.resolveImages(folder: folder, bduss: bduss) { result in
+                        switch result {
+                        case .success(let urls):
+                            if urls.isEmpty {
+                                state = .failed("这个文件夹里没有单词卡图片。")
+                            } else {
+                                state = .ready(urls, bduss)
+                            }
+                        case .failure(let error):
+                            state = .failed(error.localizedDescription)
+                        }
+                    }
                 }
             }
         }
@@ -567,7 +623,7 @@ struct PDFReviewView: View {
                 state = .failed("还没登录百度网盘，先去“我的”里登录。")
                 return
             }
-            BaiduAPI.resolveFile(folder: target.folder, match: { $0 == target.fileName }, bduss: bduss) { result in
+            BaiduAPI.resolveThinkingPDF(root: settings.baiduRoot, kind: target.kind, bduss: bduss) { result in
                 switch result {
                 case .failure(let error):
                     state = .failed(error.localizedDescription)

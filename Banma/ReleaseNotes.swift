@@ -1,0 +1,30 @@
+import Foundation
+
+/// 每个版本的更新内容：显示在“我的 → 更新内容”里，也用于 GitHub 发布页。
+enum ReleaseNotes {
+static let currentVersion = "1.3"
+
+static let notes: [(version: String, items: [String])] = [
+("1.3", [
+"视频打不开修好了：现在 app 自己去网盘里找文件夹，名字带之类的也能找到",
+"底部多了熊猫博士，每天学一节",
+"清除学习记录要确认两次，防止哈哈不小心点到",
+"更新内容可以在“我的”里看到",
+"整个界面换成液态玻璃",
+"“我的”里可以检查更新，有新版本直接下载",
+]),
+("1.1", [
+"点课程直接在 app 里播放，不用跳百度网盘",
+"“我的”里显示已登录和用户名",
+"单词卡直接在 app 里看",
+"思维 S1 的练习 PDF 直接在 app 里看",
+]),
+("1.0", [
+"斑马学习 app 第一版",
+]),
+]
+
+static var currentItems: [String] {
+notes.first { $0.version == currentVersion}?.items?? []
+}
+}

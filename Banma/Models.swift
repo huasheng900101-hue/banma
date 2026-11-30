@@ -69,6 +69,21 @@ struct Episode: Identifiable, Hashable {
     var displayName: String { "\(topic) · \(title)" }
 }
 
+// MARK: - 熊猫博士一集
+
+struct PandaEpisode: Identifiable, Hashable {
+    let topic: String   // 主题文件夹名，如 "01.食物的诞生：走进食材的世界"；"" 表示根目录的介绍视频
+    let index: Int      // 主题内第几集（按文件编号；25 号只有一个无编号文件，用 0）
+    let title: String
+    let fileName: String?   // 已知确切文件名时填（介绍视频、无编号文件）；否则按编号找
+
+    var id: String { "panda-\(topic)-\(index)" }
+    var displayName: String {
+        if topic.isEmpty { return title }
+        return "\(Catalog.pandaShortName(topic)) · \(title)"
+    }
+}
+
 // MARK: - 儿歌一首
 
 struct Rhyme: Identifiable, Hashable {

@@ -7,10 +7,10 @@ struct ContentView: View {
         TabView {
             HomeView()
                 .tabItem { Label("今日", systemImage: "house.fill") }
-            CourseBrowserView()
-                .tabItem { Label("课程", systemImage: "books.vertical.fill") }
             EncyclopediaView()
                 .tabItem { Label("百科", systemImage: "globe.asia.australia.fill") }
+            PandaView()
+                .tabItem { Label("熊猫博士", systemImage: "pawprint.fill") }
             RhymesView()
                 .tabItem { Label("儿歌", systemImage: "music.note") }
             ProfileView()
@@ -54,6 +54,9 @@ struct HomeView: View {
         }
         if let episode = progress.nextEpisode() {
             targets.append(.episode(episode))
+        }
+        if let panda = progress.nextPandaEpisode() {
+            targets.append(.panda(panda))
         }
         return targets
     }
@@ -233,31 +236,6 @@ struct WeekRef: Hashable {
     let subject: Subject
     let level: Int
     let week: Int
-}
-
-struct CourseBrowserView: View {
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 14)], spacing: 14) {
-                    ForEach(Subject.allCases.filter { $0 != .encyclopedia }) { subject in
-                        NavigationLink(value: subject) {
-                            SubjectCard(subject: subject)
-                        }
-                    }
-                }
-                .padding()
-            }
-            .background(BanmaBackground())
-            .navigationTitle("课程")
-            .navigationDestination(for: Subject.self) { subject in
-                LevelBrowserView(subject: subject)
-            }
-            .navigationDestination(for: WeekRef.self) { ref in
-                WeekView(ref: ref)
-            }
-        }
-    }
 }
 
 struct LevelBrowserView: View {
@@ -471,6 +449,189 @@ struct EpisodeListView: View {
     }
 }
 
+// MARK: - 熊猫博士
+
+struct PandaView: View {
+    @EnvironmentObject var progress: ProgressStore
+    @State private var playing: PlayTarget?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 12) {
+                    Button {
+                        playing = .panda(PandaEpisode(topic: "", index: 0, title: "百科知识课", fileName: Catalog.pandaIntroFileName))
+                    } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: "pawprint.fill")
+                                .font(.title)
+                                .foregroundStyle(.white)
+                                .frame(width: 48, height: 48)
+                                .background(Catalog.pandaColor)
+                                .clipShape(RoundedRectangle(cornerRadius: 14))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("先看这个：百科知识课")
+                                    .font(.headline)
+                                    .foregroundStyle(.primary)
+                                Text("熊猫博士看世界 · 介绍视频")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "play.circle.fill")
+                                .font(.title2)
+                                .foregroundStyle(Catalog.pandaColor)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(14)
+                        .banmaGlass(tint: Catalog.pandaColor.opacity(0.14), cornerRadius: 18)
+                    }
+                    .buttonStyle(.plain)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+                        ForEach(Catalog.pandaTopics.indices, id: \.self) { index in
+                            let topic = Catalog.pandaTopics[index]
+                            NavigationLink(value: topic.name) {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Image(systemName: "pawprint.fill")
+                                        .font(.title)
+                                        .foregroundStyle(.white)
+                                        .frame(width: 48, height: 48)
+                                        .background(Catalog.pandaColor)
+                                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                                    Text(Catalog.pandaShortName(topic.name))
+                                        .font(.headline)
+                                        .foregroundStyle(.primary)
+                                    Text("\(topic.indices.count) 集 · 已看 \(progress.completedInPandaTopic(topic.name))")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(14)
+                                .banmaGlass(tint: Catalog.pandaColor.opacity(0.14), cornerRadius: 18)
+                            }
+                        }
+                    }
+                }
+                .padding()
+            }
+            .background(BanmaBackground())
+            .navigationTitle("熊猫博士")
+            .navigationDestination(for: String.self) { topic in
+                PandaEpisodeListView(topic: topic)
+            }
+            .fullScreenCover(item: $playing) { target in
+                LessonPlayerView(target: target)
+            }
+        }
+    }
+}
+
+struct PandaEpisodeListView: View {
+    let topic: String
+    @EnvironmentObject var progress: ProgressStore
+    @EnvironmentObject var settings: AppSettings
+    @State private var playing: PlayTarget?
+    @State private var episodes: [PandaEpisode]?
+    @State private var loadError: String?
+
+    var body: some View {
+        Group {
+            if let episodes = episodes {
+                List {
+                    ForEach(episodes) { episode in
+                        Button {
+                            playing = .panda(episode)
+                        } label: {
+                            HStack {
+                                ZStack {
+                                    Circle()
+                                        .fill(Catalog.pandaColor.opacity(0.14))
+                                        .frame(width: 44, height: 44)
+                                    Text("\(episode.index)")
+                                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                                        .foregroundStyle(Catalog.pandaColor)
+                                }
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(episode.title)
+                                        .font(.headline)
+                                    Text("约 10 分钟 · 视频")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if progress.isComplete(episode.id) {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundStyle(.green)
+                                } else {
+                                    Image(systemName: "play.circle.fill")
+                                        .font(.title2)
+                                        .foregroundStyle(Catalog.pandaColor)
+                                }
+                            }
+                        }
+                    }
+                }
+                .scrollContentBackground(.hidden)
+                .background(BanmaBackground())
+            } else if let loadError = loadError {
+                VStack(spacing: 16) {
+                    Text(loadError)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    Button("重试") { load() }
+                        .font(.headline)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(BanmaBackground())
+                .padding()
+            } else {
+                VStack(spacing: 16) {
+                    ProgressView()
+                    Text("正在打开…")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(BanmaBackground())
+            }
+        }
+        .navigationTitle(Catalog.pandaShortName(topic))
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { load() }
+        .fullScreenCover(item: $playing) { target in
+            LessonPlayerView(target: target)
+        }
+    }
+
+    private func load() {
+        episodes = nil
+        loadError = nil
+        BaiduAPI.bduss { cookie in
+            guard let bduss = cookie else {
+                loadError = "还没登录百度网盘，先去“我的”里登录。"
+                return
+            }
+            BaiduAPI.list(dir: Catalog.pandaTopicPath(root: settings.baiduRoot, topic: topic), bduss: bduss) { result in
+                switch result {
+                case .failure(let error):
+                    loadError = error.localizedDescription
+                case .success(let entries):
+                    let files = entries.filter { !$0.isDirectory && $0.server_filename.lowercased().hasSuffix(".mp4") }
+                        .sorted { $0.server_filename < $1.server_filename }
+                    if files.isEmpty {
+                        loadError = "这个主题里没有视频。"
+                    } else {
+                        episodes = files.map { entry in
+                            PandaEpisode(topic: topic, index: Catalog.pandaFileNumber(entry.server_filename) ?? 0, title: Catalog.pandaDisplayTitle(entry.server_filename), fileName: entry.server_filename)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 // MARK: - 儿歌
 
 struct RhymesView: View {
@@ -524,11 +685,12 @@ struct ProfileView: View {
     @EnvironmentObject var settings: AppSettings
     @State private var showLogin = false
     @State private var showResetAlert = false
+    @State private var showResetAlert2 = false
     @State private var rootPath = ""
     @State private var checkingUpdate = false
     @State private var updateAlert: String?
     @State private var availableRelease: UpdateChecker.Release?
-    @State private var shareItem: ShareItem?""
+    @State private var shareItem: ShareItem?
 
     var body: some View {
         NavigationStack {
@@ -588,6 +750,13 @@ struct ProfileView: View {
                     Button("清除学习记录", role: .destructive) { showResetAlert = true }
                 }
 
+                Section("更新内容 · 斑马 \(ReleaseNotes.currentVersion)") {
+                    ForEach(ReleaseNotes.currentItems, id: \.self) { item in
+                        Text("· \(item)")
+                            .font(.subheadline)
+                    }
+                }
+
                 Section("关于") {
                     HStack {
                         Text("当前版本")
@@ -617,8 +786,14 @@ struct ProfileView: View {
                 BaiduAPI.refreshLogin { name in settings.baiduUsername = name }
             }
             .alert("确定要清除全部学习记录吗？", isPresented: $showResetAlert) {
-                Button("清除", role: .destructive) { progress.reset() }
-                Button("取消", role: .cancel) {}
+                Button("再想想", role: .cancel) {}
+                Button("继续清除", role: .destructive) { showResetAlert2 = true }
+            }
+            .alert("真的要清除吗？", isPresented: $showResetAlert2) {
+                Button("不清除", role: .cancel) {}
+                Button("确定清除", role: .destructive) { progress.reset() }
+            } message: {
+                Text("星星和完成记录都会清零，就没办法恢复了。")
             }
             .sheet(isPresented: $showLogin, onDismiss: {
                 BaiduAPI.refreshLogin { name in settings.baiduUsername = name }
