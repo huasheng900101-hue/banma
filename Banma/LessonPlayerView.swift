@@ -113,7 +113,7 @@ func nextEpisode() -> Episode? {
 for (topic, count) in Catalog.encyclopediaTopics {
 for index in 1...count {
 let episode = Episode(topic: topic, index: index, title: Catalog.episodeTitle(topic: topic, index: index))
-if!completed.contains(episode.id) { return episode}
+if !completed.contains(episode.id) { return episode}
 }
 }
 return nil
@@ -128,7 +128,7 @@ let target: PlayTarget
 @EnvironmentObject var settings: AppSettings
 @Environment(\.dismiss) var dismiss
 
-@State private var stage: Stage =.watching
+@State private var stage: Stage = .watching
 
 enum Stage { case watching, reviewing, done}
 
@@ -139,7 +139,7 @@ switch stage {
 case.watching:
 watchingView
 case.reviewing:
-ReviewView(target: target) { stage =.done}
+ReviewView(target: target) { stage = .done}
 case.done:
 DoneView(target: target) { dismiss()}
 }
@@ -159,7 +159,7 @@ VStack(spacing: 0) {
 if let url = Catalog.baiduFolderURL(path: target.folderPath(root: settings.baiduRoot)) {
 BaiduWebView(url: url, autoOpenFileName: target.autoOpenFileName) {
 // 视频播完了，自动进复习
-stage =.reviewing
+stage = .reviewing
 }
 } else {
 Text("打不开这个文件夹，检查一下网盘路径。")
@@ -171,7 +171,7 @@ Text(target.openHint)
 .foregroundStyle(.secondary)
 .multilineTextAlignment(.center)
 Button("看完了，去复习") {
-stage =.reviewing
+stage = .reviewing
 }
 .font(.headline)
 .foregroundStyle(.white)

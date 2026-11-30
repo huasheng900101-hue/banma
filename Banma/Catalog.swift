@@ -140,7 +140,8 @@ return "儿歌 \(String(format: "%02d", index))"
 /// 打开网盘里某个文件夹的网页地址（新版网页用 disk/main#/all?path=…）
 static func baiduFolderURL(path: String) -> URL? {
 var components = URLComponents(string: "https://pan.baidu.com/disk/main")
-components?.fragment = "/all?path=" + (path.addingPercentEncoding(withAllowedCharacters:.urlQueryAllowed)?? path) + "&vmode=list"
+let encoded = path.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? path
+components?.fragment = "/all?path=" + encoded + "&vmode=list
 return components?.url
 }
 
