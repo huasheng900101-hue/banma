@@ -1,23 +1,12 @@
 import SwiftUI
 
-/// 液态玻璃效果：iOS 26+ 用系统 glassEffect，低版本用磨砂材质兜底。
-/// 玻璃上有颜色的地方用 tint 透出底色，没颜色的用透明玻璃。
+/// 毛玻璃效果：液态玻璃暂时拿掉（GitHub 的 macOS 26 机器排不上队，先用磨砂材质顶着，
+/// 以后再把 glassEffect 加回来）。接口不变，所有调用的地方不用改。
+/// 有颜色的用纯色，没颜色的用磨砂材质，保证字看得清。
 extension View {
     @ViewBuilder
     func banmaGlass(tint: Color? = nil, interactive: Bool = false, cornerRadius: CGFloat = 18) -> some View {
-        if #available(iOS 26, *) {
-            if let tint = tint {
-                if interactive {
-                    self.glassEffect(.regular.tint(tint).interactive(), in: RoundedRectangle(cornerRadius: cornerRadius))
-                } else {
-                    self.glassEffect(.regular.tint(tint), in: RoundedRectangle(cornerRadius: cornerRadius))
-                }
-            } else if interactive {
-                self.glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: cornerRadius))
-            } else {
-                self.glassEffect(.regular, in: RoundedRectangle(cornerRadius: cornerRadius))
-            }
-        } else if let tint = tint {
+        if let tint = tint {
             self.background(tint, in: RoundedRectangle(cornerRadius: cornerRadius))
         } else {
             self.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: cornerRadius))
