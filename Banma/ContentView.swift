@@ -697,6 +697,7 @@ struct ProfileView: View {
     @State private var updateAlert: String?
     @State private var availableRelease: UpdateChecker.Release?
     @State private var shareItem: ShareItem?
+    @State private var cookieDiag = ""
 
     private var updateNoteTexts: [String] {
         ReleaseNotes.currentItems.map { item in "· " + item }
@@ -759,6 +760,11 @@ struct ProfileView: View {
             Text("视频存在你的网盘里，第一次用先登录百度账号；文件夹位置如果不一样，在这里改。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            if !cookieDiag.isEmpty {
+                Text("登录诊断：" + cookieDiag)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -817,6 +823,7 @@ struct ProfileView: View {
             .onAppear {
                 rootPath = settings.baiduRoot
                 BaiduAPI.refreshLogin { name in settings.baiduUsername = name }
+                BaiduAPI.cookieDiagnostics { cookieDiag = $0 }
             }
             .alert("确定要清除全部学习记录吗？", isPresented: $showResetAlert) {
                 Button("再想想", role: .cancel) {}

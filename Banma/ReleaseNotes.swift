@@ -2,9 +2,13 @@ import Foundation
 
 /// 每个版本的更新内容：显示在“我的 → 更新内容”里，也用于 GitHub 发布页。
 enum ReleaseNotes {
-static let currentVersion = "1.3.1"
+static let currentVersion = "1.3.2"
 
 static let notes: [(version: String, items: [String])] = [
+("1.3.2", [
+"登录更稳了：现在把浏览器里所有百度 cookie 都带上，不只带 BDUSS 和 STOKEN",
+"“我的”里多了登录诊断，能看到 BDUSS 和 STOKEN 在不在",
+]),
 ("1.3.1", [
 "修好了视频打不开（错误 -6）：百度接口除了登录凭证还要另外一个 STOKEN，现在一起带上了",
 "登录不再几秒就掉",

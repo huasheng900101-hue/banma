@@ -37,19 +37,29 @@ enum BaiduAPI {
 
     /// 读登录 cookie，拼成完整的 Cookie 请求头。
     /// 只发 BDUSS 不够：百度网页接口还要 STOKEN，缺了就报 errno -6（未登录）。
+    /// 干脆把浏览器里所有 baidu.com 的 cookie 都带上，跟浏览器发的一样。
     /// 登录是在 app 内的百度网页里完成的，密码 app 碰不到。
-    /// 返回的是整个 Cookie 头的值（"BDUSS=xxx; STOKEN=yyy"），调用处直接拿去当 Cookie 头用；
+    /// 返回的是整个 Cookie 头的值，调用处直接拿去当 Cookie 头用；
     /// 传给下面各函数的 `bduss` 参数也是这个完整请求头，不只是 BDUSS 本身。
     static func bduss(completion: @escaping (String?) -> Void) {
         WKWebsiteDataStore.default().httpCookieStore.getAllCookies { cookies in
-            let bduss = cookies.first { $0.name == "BDUSS" && $0.domain.contains("baidu.com") }?.value
-            let stoken = cookies.first { $0.name == "STOKEN" && $0.domain.contains("baidu.com") }?.value
-            var value: String?
-            if let bduss = bduss {
-                value = "BDUSS=\(bduss)"
-                if let stoken = stoken { value = value! + "; STOKEN=\(stoken)" }
+            let baidu = cookies.filter { $0.domain.contains("baidu.com") }
+            guard baidu.contains(where: { $0.name == "BDUSS" }) else {
+                DispatchQueue.main.async { completion(nil) }
+                return
             }
-            DispatchQueue.main.async { completion(value) }
+            let header = baidu.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+            DispatchQueue.main.async { completion(header) }
+        }
+    }
+
+    /// 诊断：浏览器存里有哪些百度 cookie（显示在“我的”里，方便排查登录问题）。
+    static func cookieDiagnostics(completion: @escaping (String) -> Void) {
+        WKWebsiteDataStore.default().httpCookieStore.getAllCookies { cookies in
+            let names = cookies.filter { $0.domain.contains("baidu.com") }.map(\.name)
+            let bduss = names.contains("BDUSS") ? "BDUSS 有" : "BDUSS 无"
+            let stoken = names.contains("STOKEN") ? "STOKEN 有" : "STOKEN 无"
+            DispatchQueue.main.async { completion("\(bduss) · \(stoken) · 共 \(names.count) 个") }
         }
     }
 
