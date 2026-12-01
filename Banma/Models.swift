@@ -110,6 +110,14 @@ final class ProgressStore: ObservableObject {
     private let positionsKey = "banma.positions.v1"
     private let completedDatesKey = "banma.completedDates.v1"
 
+    /// 每科手动设的起点（课/集的 id）。设了以后，今日任务就从这节开始往后推。
+    /// key 是板块名：英语 / 阅读 / 思维 / 百科 / 熊猫博士。
+    @Published private(set) var startPoints: [String: String] = [:]
+    /// 起点的显示文字（如“英语 S2 第5周第3节”），设起点时一起存。
+    @Published private(set) var startLabels: [String: String] = [:]
+    private let startPointsKey = "banma.startPoints.v1"
+    private let startLabelsKey = "banma.startLabels.v1"
+
     init() {
         completed = Set(UserDefaults.standard.stringArray(forKey: completedKey) ?? [])
         stars = UserDefaults.standard.integer(forKey: starsKey)
@@ -125,6 +133,29 @@ final class ProgressStore: ObservableObject {
             if let number = value as? NSNumber { loadedDates[key] = Date(timeIntervalSince1970: number.doubleValue) }
         }
         completedDates = loadedDates
+        startPoints = UserDefaults.standard.dictionary(forKey: startPointsKey) as? [String: String] ?? [:]
+        startLabels = UserDefaults.standard.dictionary(forKey: startLabelsKey) as? [String: String] ?? [:]
+    }
+
+    /// 手动设一科的起点（之后每天就从这节往后上）。传 nil 表示清除，回到从头开始。
+    func setStartPoint(subjectKey: String, id: String?, label: String?) {
+        if let id = id, let label = label {
+            startPoints[subjectKey] = id
+            startLabels[subjectKey] = label
+        } else {
+            startPoints.removeValue(forKey: subjectKey)
+            startLabels.removeValue(forKey: subjectKey)
+        }
+        save()
+    }
+
+    func clearStartPoint(subjectKey: String) {
+        setStartPoint(subjectKey: subjectKey, id: nil, label: nil)
+    }
+
+    /// 一科的起点显示文字；没设过就显示“从头开始”。
+    func startLabel(for subjectKey: String) -> String {
+        startLabels[subjectKey] ?? "从头开始"
     }
 
     func isComplete(_ id: String) -> Bool { completed.contains(id) }
@@ -179,6 +210,8 @@ final class ProgressStore: ObservableObject {
     private func save() {
         UserDefaults.standard.set(Array(completed), forKey: completedKey)
         UserDefaults.standard.set(stars, forKey: starsKey)
+        UserDefaults.standard.set(startPoints, forKey: startPointsKey)
+        UserDefaults.standard.set(startLabels, forKey: startLabelsKey)
         UserDefaults.standard.set(positions, forKey: positionsKey)
         var dates: [String: Double] = [:]
         for (key, date) in completedDates { dates[key] = date.timeIntervalSince1970 }
@@ -193,20 +226,33 @@ extension ProgressStore {
     }
 
     /// 每科接下来没学完的课（按 S1→S4、周、节的顺序找，最多 count 节）。
+    /// 如果这科手动设了起点，就从起点那节开始找；否则从 S1 第1周第1节开始。
     func nextLessons(for subject: Subject, count: Int) -> [Lesson] {
+        let startOrdinal = startOrdinal(for: subject)
         var result: [Lesson] = []
-        for level in 1...4 {
-            for week in 1...48 {
-                for number in 1...5 {
-                    let lesson = Lesson(subject: subject, level: level, week: week, number: number)
-                    if !completed.contains(lesson.id) {
-                        result.append(lesson)
-                        if result.count >= count { return result }
-                    }
-                }
-            }
+        var ordinal = startOrdinal
+        while ordinal < 960 && result.count < count {
+            let level = ordinal / 240 + 1
+            let week = (ordinal % 240) / 5 + 1
+            let number = ordinal % 5 + 1
+            let lesson = Lesson(subject: subject, level: level, week: week, number: number)
+            if !completed.contains(lesson.id) { result.append(lesson) }
+            ordinal += 1
         }
         return result
+    }
+
+    /// 这科手动设的起点在全科顺序里的位置（0 = S1 第1周第1节）。没设过返回 0。
+    private func startOrdinal(for subject: Subject) -> Int {
+        guard let startId = startPoints[subject.rawValue] else { return 0 }
+        let parts = startId.split(separator: "-")
+        guard parts.count == 4,
+              parts[0] == subject.rawValue,
+              let level = Int(parts[1].dropFirst()),
+              let week = Int(parts[2].dropFirst()),
+              let number = Int(parts[3].dropFirst()),
+              (1...4).contains(level), (1...48).contains(week), (1...5).contains(number) else { return 0 }
+        return (level - 1) * 240 + (week - 1) * 5 + (number - 1)
     }
 
     /// 某一级里某一周完成情况
@@ -249,9 +295,29 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(appearance, forKey: "banma.appearance") }
     }
 
-    /// 每天每科几节（1–3）。
-    @Published var lessonsPerDay: Int {
-        didSet { UserDefaults.standard.set(lessonsPerDay, forKey: "banma.lessonsPerDay") }
+    /// 每天英语几节（0–3；0 = 今天不上这科）。
+    @Published var lessonsEnglish: Int {
+        didSet { UserDefaults.standard.set(lessonsEnglish, forKey: "banma.lessonsEnglish") }
+    }
+
+    /// 每天阅读几节（0–3）。
+    @Published var lessonsReading: Int {
+        didSet { UserDefaults.standard.set(lessonsReading, forKey: "banma.lessonsReading") }
+    }
+
+    /// 每天思维几节（0–3）。
+    @Published var lessonsThinking: Int {
+        didSet { UserDefaults.standard.set(lessonsThinking, forKey: "banma.lessonsThinking") }
+    }
+
+    /// 每天百科几集（0–3）。
+    @Published var lessonsEncyclopedia: Int {
+        didSet { UserDefaults.standard.set(lessonsEncyclopedia, forKey: "banma.lessonsEncyclopedia") }
+    }
+
+    /// 每天熊猫博士几集（0–3）。
+    @Published var lessonsPanda: Int {
+        didSet { UserDefaults.standard.set(lessonsPanda, forKey: "banma.lessonsPanda") }
     }
 
     /// 播放速度（0.75 / 1 / 1.25 / 1.5）。
@@ -275,31 +341,23 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(parentalLockEnabled, forKey: "banma.parentalLockEnabled") }
     }
 
-    /// 今日任务里出现哪些科（设置里自己开关）。
-    @Published var todayEnglish: Bool {
-        didSet { UserDefaults.standard.set(todayEnglish, forKey: "banma.todayEnglish") }
-    }
-    @Published var todayReading: Bool {
-        didSet { UserDefaults.standard.set(todayReading, forKey: "banma.todayReading") }
-    }
-    @Published var todayThinking: Bool {
-        didSet { UserDefaults.standard.set(todayThinking, forKey: "banma.todayThinking") }
-    }
-    @Published var todayEncyclopedia: Bool {
-        didSet { UserDefaults.standard.set(todayEncyclopedia, forKey: "banma.todayEncyclopedia") }
-    }
-    @Published var todayPanda: Bool {
-        didSet { UserDefaults.standard.set(todayPanda, forKey: "banma.todayPanda") }
-    }
-
     init() {
         baiduRoot = UserDefaults.standard.string(forKey: "banma.baiduRoot") ?? "/斑马全套"
         baiduUsername = UserDefaults.standard.string(forKey: "banma.baiduUsername")
         baiduAppKey = UserDefaults.standard.string(forKey: "banma.baiduAppKey") ?? ""
         baiduSecretKey = UserDefaults.standard.string(forKey: "banma.baiduSecret") ?? ""
         appearance = UserDefaults.standard.integer(forKey: "banma.appearance")
-        let savedLessons = UserDefaults.standard.integer(forKey: "banma.lessonsPerDay")
-        lessonsPerDay = (1...3).contains(savedLessons) ? savedLessons : 1
+        let oldLessons = UserDefaults.standard.integer(forKey: "banma.lessonsPerDay")
+        let englishLessons = AppSettings.initialLessons(countKey: "banma.lessonsEnglish", toggleKey: "banma.todayEnglish", oldLessons: oldLessons)
+        let readingLessons = AppSettings.initialLessons(countKey: "banma.lessonsReading", toggleKey: "banma.todayReading", oldLessons: oldLessons)
+        let thinkingLessons = AppSettings.initialLessons(countKey: "banma.lessonsThinking", toggleKey: "banma.todayThinking", oldLessons: oldLessons)
+        let encyclopediaLessons = AppSettings.initialLessons(countKey: "banma.lessonsEncyclopedia", toggleKey: "banma.todayEncyclopedia", oldLessons: oldLessons)
+        let pandaLessons = AppSettings.initialLessons(countKey: "banma.lessonsPanda", toggleKey: "banma.todayPanda", oldLessons: oldLessons)
+        lessonsEnglish = englishLessons
+        lessonsReading = readingLessons
+        lessonsThinking = thinkingLessons
+        lessonsEncyclopedia = encyclopediaLessons
+        lessonsPanda = pandaLessons
         let savedSpeed = UserDefaults.standard.double(forKey: "banma.playbackSpeed")
         playbackSpeed = [0.75, 1.0, 1.25, 1.5].contains(savedSpeed) ? savedSpeed : 1.0
         reminderEnabled = UserDefaults.standard.bool(forKey: "banma.reminderEnabled")
@@ -308,10 +366,13 @@ final class AppSettings: ObservableObject {
         let savedMinute = UserDefaults.standard.integer(forKey: "banma.reminderMinute")
         reminderMinute = (0...59).contains(savedMinute) ? savedMinute : 0
         parentalLockEnabled = UserDefaults.standard.bool(forKey: "banma.parentalLockEnabled")
-        todayEnglish = UserDefaults.standard.object(forKey: "banma.todayEnglish") as? Bool ?? true
-        todayReading = UserDefaults.standard.object(forKey: "banma.todayReading") as? Bool ?? true
-        todayThinking = UserDefaults.standard.object(forKey: "banma.todayThinking") as? Bool ?? true
-        todayEncyclopedia = UserDefaults.standard.object(forKey: "banma.todayEncyclopedia") as? Bool ?? true
-        todayPanda = UserDefaults.standard.object(forKey: "banma.todayPanda") as? Bool ?? true
+    }
+
+    /// 读一科每天几节：新值优先；没有新值时，旧开关关了就是 0，否则沿用旧的每天每科几节；都没有就默认 1。
+    private static func initialLessons(countKey: String, toggleKey: String, oldLessons: Int) -> Int {
+        if let saved = UserDefaults.standard.object(forKey: countKey) as? Int, (0...3).contains(saved) { return saved }
+        if let toggle = UserDefaults.standard.object(forKey: toggleKey) as? Bool, !toggle { return 0 }
+        if (1...3).contains(oldLessons) { return oldLessons }
+        return 1
     }
 }

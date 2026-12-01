@@ -47,22 +47,26 @@ struct HomeView: View {
 
     private var todayTasks: [PlayTarget] {
         var targets: [PlayTarget] = []
-        let subjectEnabled: [Subject: Bool] = [
-            .english: settings.todayEnglish,
-            .reading: settings.todayReading,
-            .thinking: settings.todayThinking,
+        let subjectCounts: [(Subject, Int)] = [
+            (.english, settings.lessonsEnglish),
+            (.reading, settings.lessonsReading),
+            (.thinking, settings.lessonsThinking),
         ]
-        for subject in [Subject.english, .reading, .thinking] {
-            guard subjectEnabled[subject] == true else { continue }
-            for lesson in progress.nextLessons(for: subject, count: settings.lessonsPerDay) {
+        for (subject, count) in subjectCounts {
+            guard count > 0 else { continue }
+            for lesson in progress.nextLessons(for: subject, count: count) {
                 targets.append(.lesson(lesson))
             }
         }
-        if settings.todayEncyclopedia, let episode = progress.nextEpisode() {
-            targets.append(.episode(episode))
+        if settings.lessonsEncyclopedia > 0 {
+            for episode in progress.nextEpisodes(count: settings.lessonsEncyclopedia) {
+                targets.append(.episode(episode))
+            }
         }
-        if settings.todayPanda, let panda = progress.nextPandaEpisode() {
-            targets.append(.panda(panda))
+        if settings.lessonsPanda > 0 {
+            for panda in progress.nextPandaEpisodes(count: settings.lessonsPanda) {
+                targets.append(.panda(panda))
+            }
         }
         return targets
     }
@@ -313,6 +317,7 @@ struct WeekView: View {
     let ref: WeekRef
     @EnvironmentObject var progress: ProgressStore
     @State private var playing: PlayTarget?
+    @State private var startConfirm: String?
 
     var body: some View {
         List {
@@ -348,6 +353,12 @@ struct WeekView: View {
                         }
                     }
                 }
+                .contextMenu {
+                    Button("从这节开始上") {
+                        progress.setStartPoint(subjectKey: ref.subject.rawValue, id: lesson.id, label: lesson.displayName)
+                        startConfirm = lesson.displayName
+                    }
+                }
             }
         }
         .scrollContentBackground(.hidden)
@@ -356,6 +367,13 @@ struct WeekView: View {
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(item: $playing) { target in
             LessonPlayerView(target: target)
+        }
+        .alert("起点已设置", isPresented: Binding(get: { startConfirm != nil }, set: { if !$0 { startConfirm = nil } })) {
+            Button("好") { startConfirm = nil }
+        } message: {
+            if let startConfirm = startConfirm {
+                Text("之后每天就从“\(startConfirm)”开始往后上。")
+            }
         }
     }
 }
@@ -410,6 +428,7 @@ struct EpisodeListView: View {
     let topic: String
     @EnvironmentObject var progress: ProgressStore
     @State private var playing: PlayTarget?
+    @State private var startConfirm: String?
 
     private var count: Int {
         guard let entry = Catalog.encyclopediaTopics.first(where: { $0.name == topic }) else { return 12 }
@@ -450,6 +469,12 @@ struct EpisodeListView: View {
                         }
                     }
                 }
+                .contextMenu {
+                    Button("从这集开始上") {
+                        progress.setStartPoint(subjectKey: "百科", id: episode.id, label: episode.displayName)
+                        startConfirm = episode.displayName
+                    }
+                }
             }
         }
         .scrollContentBackground(.hidden)
@@ -458,6 +483,13 @@ struct EpisodeListView: View {
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(item: $playing) { target in
             LessonPlayerView(target: target)
+        }
+        .alert("起点已设置", isPresented: Binding(get: { startConfirm != nil }, set: { if !$0 { startConfirm = nil } })) {
+            Button("好") { startConfirm = nil }
+        } message: {
+            if let startConfirm = startConfirm {
+                Text("之后每天就从“\(startConfirm)”开始往后上。")
+            }
         }
     }
 }
@@ -548,6 +580,7 @@ struct PandaEpisodeListView: View {
     @State private var playing: PlayTarget?
     @State private var episodes: [PandaEpisode]?
     @State private var loadError: String?
+    @State private var startConfirm: String?
 
     var body: some View {
         Group {
@@ -584,6 +617,12 @@ struct PandaEpisodeListView: View {
                                 }
                             }
                         }
+                        .contextMenu {
+                            Button("从这集开始上") {
+                                progress.setStartPoint(subjectKey: "熊猫博士", id: episode.id, label: episode.displayName)
+                                startConfirm = episode.displayName
+                            }
+                        }
                     }
                 }
                 .scrollContentBackground(.hidden)
@@ -617,6 +656,13 @@ struct PandaEpisodeListView: View {
         .fullScreenCover(item: $playing) { target in
             LessonPlayerView(target: target)
         }
+        .alert("起点已设置", isPresented: Binding(get: { startConfirm != nil }, set: { if !$0 { startConfirm = nil } })) {
+            Button("好") { startConfirm = nil }
+        } message: {
+            if let startConfirm = startConfirm {
+                Text("之后每天就从“\(startConfirm)”开始往后上。")
+            }
+        }
     }
 
     private func load() {
@@ -624,7 +670,7 @@ struct PandaEpisodeListView: View {
         loadError = nil
         BaiduAPI.validAccessToken { token in
             guard let token = token else {
-                loadError = "还没关联百度网盘，先去“我的”里关联。"
+                loadError = "还没关联百度网盘，先去设置里关联百度网盘。"
                 return
             }
             BaiduAPI.list(dir: Catalog.pandaTopicPath(root: settings.baiduRoot, topic: topic), token: token) { result in
@@ -698,25 +744,13 @@ struct RhymesView: View {
 struct ProfileView: View {
     @EnvironmentObject var progress: ProgressStore
     @EnvironmentObject var settings: AppSettings
-    @State private var showLink = false
-    @State private var showResetAlert = false
-    @State private var showResetAlert2 = false
     @State private var showSettings = false
     @State private var lockPurpose: LockPurpose?
 
-    /// 家长锁要拦住的事：进设置 / 清除学习记录。
+    /// 家长锁要拦住的事：进设置。
     private enum LockPurpose: String, Identifiable {
-        case settings, reset
+        case settings
         var id: String { rawValue }
-    }
-    @State private var rootPath = ""
-    @State private var checkingUpdate = false
-    @State private var updateAlert: String?
-    @State private var availableRelease: UpdateChecker.Release?
-    @State private var shareItem: ShareItem?
-
-    private var updateNoteTexts: [String] {
-        ReleaseNotes.currentItems.map { item in "· " + item }
     }
 
     private var encyclopediaCompletedCount: Int {
@@ -759,87 +793,10 @@ struct ProfileView: View {
         }
     }
 
-    private var baiduSection: some View {
-        Section("百度网盘") {
-            if let name = settings.baiduUsername {
-                HStack {
-                    Text("已关联")
-                    Spacer()
-                    Text(name)
-                        .foregroundStyle(.secondary)
-                }
-                Button("取消关联", role: .destructive) {
-                    BaiduAPI.logout { settings.baiduUsername = nil }
-                }
-            } else {
-                Button("关联百度网盘") { showLink = true }
-            }
-            HStack {
-                Text("斑马文件夹")
-                TextField("/斑马全套", text: $rootPath)
-                    .multilineTextAlignment(.trailing)
-                    .autocorrectionDisabled()
-                    .onChange(of: rootPath) { _, newValue in
-                        settings.baiduRoot = newValue.isEmpty ? "/斑马全套" : newValue
-                    }
-            }
-            Text("视频存在你的网盘里。第一次用先去百度网盘开放平台建个应用（免费），把 AppKey 和 SecretKey 填进来，再点关联；文件夹位置如果不一样，在这里改。")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private var resetSection: some View {
-        Section {
-            Button("清除学习记录", role: .destructive) {
-                if settings.parentalLockEnabled { lockPurpose = .reset }
-                else { showResetAlert = true }
-            }
-        }
-    }
-
-    private var updateNotesSection: some View {
-        Section("更新内容 · 斑马 \(ReleaseNotes.currentVersion)") {
-            ForEach(updateNoteTexts, id: \.self) { text in
-                Text(text)
-                    .font(.subheadline)
-            }
-        }
-    }
-
-    private var aboutSection: some View {
-        Section {
-            HStack {
-                Text("当前版本")
-                Spacer()
-                Text("斑马 \(UpdateChecker.currentVersion)")
-                    .foregroundStyle(.secondary)
-            }
-            Button {
-                checkForUpdate()
-            } label: {
-                HStack {
-                    Text(checkingUpdate ? "正在检查…" : "检查更新")
-                    Spacer()
-                    if checkingUpdate { ProgressView() }
-                }
-            }
-            .disabled(checkingUpdate)
-        } header: {
-            Text("关于")
-        } footer: {
-            Text("给哈哈的学习小帮手")
-        }
-    }
-
     var body: some View {
         NavigationStack {
             List {
                 starsSection
-                baiduSection
-                resetSection
-                updateNotesSection
-                aboutSection
             }
             .scrollContentBackground(.hidden)
             .background(BanmaBackground())
@@ -854,10 +811,6 @@ struct ProfileView: View {
                     }
                 }
             }
-            .onAppear {
-                rootPath = settings.baiduRoot
-                BaiduAPI.refreshLogin { name in settings.baiduUsername = name }
-            }
             .sheet(isPresented: $showSettings) {
                 SettingsView()
             }
@@ -865,71 +818,9 @@ struct ProfileView: View {
                 ParentLockView(onUnlock: {
                     lockPurpose = nil
                     if purpose == .settings { showSettings = true }
-                    else { showResetAlert = true }
                 }, onCancel: {
                     lockPurpose = nil
                 })
-            }
-            .alert("确定要清除全部学习记录吗？", isPresented: $showResetAlert) {
-                Button("再想想", role: .cancel) {}
-                Button("继续清除", role: .destructive) { showResetAlert2 = true }
-            }
-            .alert("真的要清除吗？", isPresented: $showResetAlert2) {
-                Button("不清除", role: .cancel) {}
-                Button("确定清除", role: .destructive) { progress.reset() }
-            } message: {
-                Text("星星和完成记录都会清零，就没办法恢复了。")
-            }
-            .sheet(isPresented: $showLink, onDismiss: {
-                BaiduAPI.refreshLogin { name in settings.baiduUsername = name }
-            }) {
-                BaiduLinkView()
-            }
-            .alert("检查更新", isPresented: Binding(get: { updateAlert != nil }, set: { if !$0 { updateAlert = nil } })) {
-                Button("好") { updateAlert = nil }
-            } message: {
-                if let updateAlert = updateAlert { Text(updateAlert) }
-            }
-            .sheet(item: $availableRelease) { release in
-                UpdateAvailableView(release: release, onDownload: {
-                    guard let url = release.ipaURL else {
-                        availableRelease = nil
-                        updateAlert = "新版本里没有安装包。"
-                        return
-                    }
-                    UpdateChecker.downloadIPA(from: url) { result in
-                        switch result {
-                        case .success(let fileURL):
-                            availableRelease = nil
-                            shareItem = ShareItem(url: fileURL)
-                        case .failure(let error):
-                            availableRelease = nil
-                            updateAlert = error.localizedDescription
-                        }
-                    }
-                }, onClose: {
-                    availableRelease = nil
-                })
-            }
-            .sheet(item: $shareItem) { item in
-                ShareSheet(url: item.url)
-            }
-        }
-    }
-
-    private func checkForUpdate() {
-        checkingUpdate = true
-        UpdateChecker.check { result in
-            checkingUpdate = false
-            switch result {
-            case .success(let release):
-                if let release = release {
-                    availableRelease = release
-                } else {
-                    updateAlert = "已经是最新版本啦"
-                }
-            case .failure(let error):
-                updateAlert = error.localizedDescription
             }
         }
     }

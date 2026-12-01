@@ -141,25 +141,57 @@ enum ReviewKind {
 extension ProgressStore {
     /// 下一集没看完的百科（按主题顺序找）
     func nextEpisode() -> Episode? {
-        for (topic, count) in Catalog.encyclopediaTopics {
-            for index in 1...count {
-                let episode = Episode(topic: topic, index: index, title: Catalog.episodeTitle(topic: topic, index: index))
-                if !completed.contains(episode.id) { return episode }
+        nextEpisodes(count: 1).first
+    }
+
+    /// 接下来没看完的百科（按主题顺序找，最多 count 集）。
+    /// 如果手动设了起点，就从起点那集开始找；否则从第一个主题第 1 集开始。
+    func nextEpisodes(count: Int) -> [Episode] {
+        var all: [Episode] = []
+        for (topic, episodeCount) in Catalog.encyclopediaTopics {
+            for index in 1...episodeCount {
+                all.append(Episode(topic: topic, index: index, title: Catalog.episodeTitle(topic: topic, index: index)))
             }
         }
-        return nil
+        let startIndex = startIndex(in: all.map { $0.id }, for: "百科")
+        var result: [Episode] = []
+        var i = startIndex
+        while i < all.count && result.count < count {
+            if !completed.contains(all[i].id) { result.append(all[i]) }
+            i += 1
+        }
+        return result
     }
 
     /// 下一集没看完的熊猫博士（按主题顺序找）
     func nextPandaEpisode() -> PandaEpisode? {
+        nextPandaEpisodes(count: 1).first
+    }
+
+    /// 接下来没看完的熊猫博士（按主题顺序找，最多 count 集）。
+    /// 如果手动设了起点，就从起点那集开始找；否则从第一个主题开始。
+    func nextPandaEpisodes(count: Int) -> [PandaEpisode] {
+        var all: [PandaEpisode] = []
         for (topic, indices) in Catalog.pandaTopics {
             for index in indices {
                 let fileName: String? = (topic == "25.汽车的小秘密" && index == 0) ? "熊猫博士看世界：汽车的小秘密.mp4" : nil
-                let episode = PandaEpisode(topic: topic, index: index, title: index == 0 ? "介绍" : "第\(index)集", fileName: fileName)
-                if !completed.contains(episode.id) { return episode }
+                all.append(PandaEpisode(topic: topic, index: index, title: index == 0 ? "介绍" : "第\(index)集", fileName: fileName))
             }
         }
-        return nil
+        let startIndex = startIndex(in: all.map { $0.id }, for: "熊猫博士")
+        var result: [PandaEpisode] = []
+        var i = startIndex
+        while i < all.count && result.count < count {
+            if !completed.contains(all[i].id) { result.append(all[i]) }
+            i += 1
+        }
+        return result
+    }
+
+    /// 手动设的起点在列表里的位置；没设过或找不到就返回 0。
+    private func startIndex(in ids: [String], for subjectKey: String) -> Int {
+        guard let startId = startPoints[subjectKey] else { return 0 }
+        return ids.firstIndex(of: startId) ?? 0
     }
 
     /// 某个熊猫博士主题看完了几集
@@ -294,7 +326,7 @@ struct LessonPlayerView: View {
         loadState = .loading
         BaiduAPI.validAccessToken { token in
             guard let token = token else {
-                loadState = .failed("还没关联百度网盘，先去“我的”里关联。")
+                loadState = .failed("还没关联百度网盘，先去设置里关联百度网盘。")
                 return
             }
             if case .episode(let e) = target {
@@ -514,7 +546,7 @@ struct WordCardGalleryView: View {
         state = .loading
         BaiduAPI.validAccessToken { token in
             guard let token = token else {
-                state = .failed("还没关联百度网盘，先去“我的”里关联。")
+                state = .failed("还没关联百度网盘，先去设置里关联百度网盘。")
                 return
             }
             BaiduAPI.resolveWordCardFolder(root: settings.baiduRoot, ageGroup: ageGroup, token: token) { result in
@@ -630,7 +662,7 @@ struct PDFReviewView: View {
         state = .loading
         BaiduAPI.validAccessToken { token in
             guard let token = token else {
-                state = .failed("还没关联百度网盘，先去“我的”里关联。")
+                state = .failed("还没关联百度网盘，先去设置里关联百度网盘。")
                 return
             }
             BaiduAPI.resolveThinkingPDF(root: settings.baiduRoot, kind: target.kind, token: token) { result in
