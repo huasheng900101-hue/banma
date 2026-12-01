@@ -91,13 +91,25 @@ struct SettingsView: View {
     }
 
     private var playbackSection: some View {
-        Section("播放") {
+        Section("播放设置") {
             Picker("播放速度", selection: $settings.playbackSpeed) {
                 Text("0.75 倍").tag(0.75)
                 Text("1 倍").tag(1.0)
                 Text("1.25 倍").tag(1.25)
                 Text("1.5 倍").tag(1.5)
             }
+            HStack {
+                Text("音量")
+                Slider(value: $settings.playbackVolume, in: 0...2, step: 0.05)
+                Text("\(Int(settings.playbackVolume * 100))%")
+                    .frame(width: 48, alignment: .trailing)
+                    .foregroundStyle(.secondary)
+            }
+            Toggle("切到后台时暂停", isOn: $settings.pauseOnBackground)
+            Toggle("控制栏自动隐藏", isOn: $settings.autoHideControls)
+            Text("点一下视频弹出控制栏，点两下暂停/继续，控制栏右上角能切横屏。音量默认 150%，觉得声音小就往上调。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -119,24 +131,6 @@ struct SettingsView: View {
             Text("打开后，进设置和清除学习记录要先答一道算术题，防止哈哈乱点。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-        }
-    }
-
-    private var weeklyReportSection: some View {
-        Section("本周学习报告") {
-            let weekCount = progress.completedThisWeekCount()
-            HStack {
-                Text("本周学了")
-                Spacer()
-                Text("\(weekCount) 节")
-                    .font(.headline)
-            }
-            HStack {
-                Text("得了小星星")
-                Spacer()
-                Text("⭐ \(weekCount)")
-                    .font(.headline)
-            }
         }
     }
 
@@ -216,7 +210,6 @@ struct SettingsView: View {
                 playbackSection
                 reminderSection
                 parentLockSection
-                weeklyReportSection
                 baiduSection
                 resetSection
                 aboutSection

@@ -793,10 +793,29 @@ struct ProfileView: View {
         }
     }
 
+    private var weeklyReportSection: some View {
+        Section("本周学习报告") {
+            let weekCount = progress.completedThisWeekCount()
+            HStack {
+                Text("本周学了")
+                Spacer()
+                Text("\(weekCount) 节")
+                    .font(.headline)
+            }
+            HStack {
+                Text("得了小星星")
+                Spacer()
+                Text("⭐ \(weekCount)")
+                    .font(.headline)
+            }
+        }
+    }
+
     var body: some View {
         NavigationStack {
             List {
                 starsSection
+                weeklyReportSection
             }
             .scrollContentBackground(.hidden)
             .background(BanmaBackground())
