@@ -25,6 +25,7 @@ static let notes: [(version: String, items: [String])] = [
 ]
 
 static var currentItems: [String] {
-notes.first { $0.version == currentVersion}?.items?? []
+guard let entry = notes.first(where: { $0.version == currentVersion }) else { return [] }
+return entry.items
 }
 }

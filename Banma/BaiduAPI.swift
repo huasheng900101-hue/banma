@@ -329,7 +329,10 @@ enum BaiduAPI {
                         let dirs = entries.filter(\.isDirectory)
                         let unit = (week - 1) / 4 + 1
                         let weekInUnit = (week - 1) % 4 + 1
-                        if let entry = dirs.first(where: { unitWeek(in: $0.server_filename) == (unit, weekInUnit) }) {
+                        if let entry = dirs.first(where: { folder in
+                            guard let uw = unitWeek(in: folder.server_filename) else { return false }
+                            return uw.unit == unit && uw.week == weekInUnit
+                        }) {
                             completion(.success(levelPath + "/" + entry.server_filename)); return
                         }
                         if let entry = dirs.first(where: { !$0.server_filename.contains("单元") && weekNumber(in: $0.server_filename) == week }) {

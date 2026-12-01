@@ -400,7 +400,8 @@ struct EpisodeListView: View {
     @State private var playing: PlayTarget?
 
     private var count: Int {
-        Catalog.encyclopediaTopics.first { $0.name == topic }?.episodes ?? 12
+        guard let entry = Catalog.encyclopediaTopics.first(where: { $0.name == topic }) else { return 12 }
+        return entry.episodes
     }
 
     var body: some View {
@@ -752,7 +753,7 @@ struct ProfileView: View {
 
                 Section("更新内容 · 斑马 \(ReleaseNotes.currentVersion)") {
                     ForEach(ReleaseNotes.currentItems, id: \.self) { item in
-                        Text("· \(item)")
+                        Text("· " + item)
                             .font(.subheadline)
                     }
                 }
