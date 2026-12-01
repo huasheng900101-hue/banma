@@ -303,10 +303,10 @@ final class AppSettings: ObservableObject {
         let savedSpeed = UserDefaults.standard.double(forKey: "banma.playbackSpeed")
         playbackSpeed = [0.75, 1.0, 1.25, 1.5].contains(savedSpeed) ? savedSpeed : 1.0
         reminderEnabled = UserDefaults.standard.bool(forKey: "banma.reminderEnabled")
-        reminderHour = UserDefaults.standard.integer(forKey: "banma.reminderHour")
-        if !(0...23).contains(reminderHour) { reminderHour = 16 }
-        reminderMinute = UserDefaults.standard.integer(forKey: "banma.reminderMinute")
-        if !(0...59).contains(reminderMinute) { reminderMinute = 0 }
+        let savedHour = UserDefaults.standard.integer(forKey: "banma.reminderHour")
+        reminderHour = (0...23).contains(savedHour) ? savedHour : 16
+        let savedMinute = UserDefaults.standard.integer(forKey: "banma.reminderMinute")
+        reminderMinute = (0...59).contains(savedMinute) ? savedMinute : 0
         parentalLockEnabled = UserDefaults.standard.bool(forKey: "banma.parentalLockEnabled")
         todayEnglish = UserDefaults.standard.object(forKey: "banma.todayEnglish") as? Bool ?? true
         todayReading = UserDefaults.standard.object(forKey: "banma.todayReading") as? Bool ?? true
