@@ -103,11 +103,35 @@ enum BaiduAPI {
     private static let refreshTokenKey = "banma.refreshToken"
     private static let tokenExpiryKey = "banma.tokenExpiry"
 
+    /// 凭证的第二份备份（存在设置里）。钥匙串在 App 更新后一般都在，
+    /// 但万一换了签名证书导致钥匙串读不出来，还能从备份里恢复，不用重新关联。
+    private static let accessTokenBackupKey = "banma.accessTokenBackup"
+    private static let refreshTokenBackupKey = "banma.refreshTokenBackup"
+    private static let tokenExpiryBackupKey = "banma.tokenExpiryBackup"
+
+    /// 读凭证：先读钥匙串，读不到再读备份，备份里有就顺手写回钥匙串。
+    private static func readStored(key: String, backupKey: String) -> String? {
+        if let value = Keychain.read(key: key), !value.isEmpty { return value }
+        if let backup = UserDefaults.standard.string(forKey: backupKey), !backup.isEmpty {
+            Keychain.save(backup, key: key)
+            return backup
+        }
+        return nil
+    }
+
     private static func saveTokens(_ response: TokenResponse) {
-        if let access = response.access_token { Keychain.save(access, key: accessTokenKey) }
-        if let refresh = response.refresh_token { Keychain.save(refresh, key: refreshTokenKey) }
+        if let access = response.access_token {
+            Keychain.save(access, key: accessTokenKey)
+            UserDefaults.standard.set(access, forKey: accessTokenBackupKey)
+        }
+        if let refresh = response.refresh_token {
+            Keychain.save(refresh, key: refreshTokenKey)
+            UserDefaults.standard.set(refresh, forKey: refreshTokenBackupKey)
+        }
         if let expires = response.expires_in {
-            Keychain.save(String(Date().addingTimeInterval(TimeInterval(expires)).timeIntervalSince1970), key: tokenExpiryKey)
+            let expiry = String(Date().addingTimeInterval(TimeInterval(expires)).timeIntervalSince1970)
+            Keychain.save(expiry, key: tokenExpiryKey)
+            UserDefaults.standard.set(expiry, forKey: tokenExpiryBackupKey)
         }
     }
 
@@ -139,7 +163,7 @@ enum BaiduAPI {
 
     /// 用 refresh_token 换新的 access_token。成功返回新 token，失败返回 nil。
     private static func refreshAccessToken(completion: @escaping (String?) -> Void) {
-        guard let refresh = Keychain.read(key: refreshTokenKey), !refresh.isEmpty else {
+        guard let refresh = readStored(key: refreshTokenKey, backupKey: refreshTokenBackupKey), !refresh.isEmpty else {
             DispatchQueue.main.async { completion(nil) }; return
         }
         var components = URLComponents()
@@ -168,8 +192,8 @@ enum BaiduAPI {
     /// 拿一个能用的 access_token：没过期直接用，快过期或过期了就自动续期。
     /// 没关联过返回 nil。
     static func validAccessToken(completion: @escaping (String?) -> Void) {
-        if let access = Keychain.read(key: accessTokenKey), !access.isEmpty,
-           let expiryText = Keychain.read(key: tokenExpiryKey),
+        if let access = readStored(key: accessTokenKey, backupKey: accessTokenBackupKey), !access.isEmpty,
+           let expiryText = readStored(key: tokenExpiryKey, backupKey: tokenExpiryBackupKey),
            let expiry = TimeInterval(expiryText),
            Date(timeIntervalSince1970: expiry) > Date().addingTimeInterval(86400) {
             DispatchQueue.main.async { completion(access) }
@@ -183,6 +207,9 @@ enum BaiduAPI {
         Keychain.delete(key: accessTokenKey)
         Keychain.delete(key: refreshTokenKey)
         Keychain.delete(key: tokenExpiryKey)
+        UserDefaults.standard.removeObject(forKey: accessTokenBackupKey)
+        UserDefaults.standard.removeObject(forKey: refreshTokenBackupKey)
+        UserDefaults.standard.removeObject(forKey: tokenExpiryBackupKey)
         DispatchQueue.main.async { completion() }
     }
 
@@ -316,8 +343,21 @@ enum BaiduAPI {
 
     // MARK: - 解析：文件夹里找文件 / 找全部图片
 
-    /// 在文件夹里找一个文件（按文件名判断），返回它的直链。
-    static func resolveFile(folder: String, match: @escaping (String) -> Bool, token: String, completion: @escaping (Result<URL, BaiduError>) -> Void) {
+    /// 文件名开头的集编号（“2-鸟类的羽毛.MOV”→2，“01.认识考古.mp4”→1，
+    /// “1恒星与行星.MP4”→1，“1（昆虫的足）.mp4”→1，“6疫苗和杂交水稻.mov”→6）。
+    static func episodeNumber(from fileName: String) -> Int? {
+        let digits = fileName.prefix(while: { $0.isNumber })
+        return Int(digits)
+    }
+
+    /// 是不是视频文件（扩展名 .mp4/.mov/.ts，不分大小写）。
+    static func isVideoFile(_ fileName: String) -> Bool {
+        let lower = fileName.lowercased()
+        return lower.hasSuffix(".mp4") || lower.hasSuffix(".mov") || lower.hasSuffix(".ts")
+    }
+
+    /// 在文件夹里找一个文件（按文件名判断），返回它的直链和原文件名。
+    static func resolveVideoFile(folder: String, match: @escaping (String) -> Bool, token: String, completion: @escaping (Result<(URL, String), BaiduError>) -> Void) {
         list(dir: folder, token: token) { result in
             switch result {
             case .failure(let error):
@@ -331,8 +371,93 @@ enum BaiduAPI {
                     case .failure(let error):
                         completion(.failure(error))
                     case .success(let map):
-                        if let url = map[entry.fs_id] { completion(.success(url)) }
+                        if let url = map[entry.fs_id] { completion(.success((url, entry.server_filename))) }
                         else { completion(.failure(.badResponse)) }
+                    }
+                }
+            }
+        }
+    }
+
+    /// 在文件夹里找一个文件（按文件名判断），返回它的直链。
+    static func resolveFile(folder: String, match: @escaping (String) -> Bool, token: String, completion: @escaping (Result<URL, BaiduError>) -> Void) {
+        resolveVideoFile(folder: folder, match: match, token: token) { result in
+            completion(result.map { $0.0 })
+        }
+    }
+
+    /// 找百科某一集的视频：返回直链、原文件名和所在文件夹（.ts 要走网页播，得知道文件夹）。
+    /// mini百科没有直接放视频，7 个子文件夹各 2 集，按子文件夹名排序展开后第 N 个就是第 N 集。
+    static func resolveEpisodeVideo(root: String, topic: String, index: Int, token: String, completion: @escaping (Result<(url: URL, fileName: String, folder: String), BaiduError>) -> Void) {
+        if topic == "mini百科" {
+            resolveMiniEpisode(root: root, index: index, token: token, completion: completion)
+            return
+        }
+        resolveEncyclopediaTopicFolder(root: root, topic: topic, token: token) { result in
+            switch result {
+            case .failure(let error):
+                completion(.failure(error))
+            case .success(let folder):
+                resolveVideoFile(folder: folder, match: { name in
+                    isVideoFile(name) && episodeNumber(from: name) == index
+                }, token: token) { result in
+                    switch result {
+                    case .failure(let error):
+                        completion(.failure(error))
+                    case .success(let (url, fileName)):
+                        completion(.success((url: url, fileName: fileName, folder: folder)))
+                    }
+                }
+            }
+        }
+    }
+
+    /// mini百科某一集：子文件夹按名字排序，第 (index-1)/2 个子文件夹里的第 (index-1)%2 个视频。
+    private static func resolveMiniEpisode(root: String, index: Int, token: String, completion: @escaping (Result<(url: URL, fileName: String, folder: String), BaiduError>) -> Void) {
+        guard index >= 1, index <= 14 else {
+            completion(.failure(.fileNotFound(root))); return
+        }
+        resolveEncyclopediaTopicFolder(root: root, topic: "mini百科", token: token) { result in
+            switch result {
+            case .failure(let error):
+                completion(.failure(error))
+            case .success(let folder):
+                list(dir: folder, token: token) { result in
+                    switch result {
+                    case .failure(let error):
+                        completion(.failure(error))
+                    case .success(let entries):
+                        let subdirs = entries.filter { $0.isDirectory }.sorted { $0.server_filename < $1.server_filename }
+                        let subIndex = (index - 1) / 2
+                        guard subIndex < subdirs.count else {
+                            completion(.failure(.fileNotFound(folder))); return
+                        }
+                        let subfolder = folder + "/" + subdirs[subIndex].server_filename
+                        list(dir: subfolder, token: token) { result in
+                            switch result {
+                            case .failure(let error):
+                                completion(.failure(error))
+                            case .success(let subEntries):
+                                let videos = subEntries.filter { !$0.isDirectory && isVideoFile($0.server_filename) }.sorted { $0.server_filename < $1.server_filename }
+                                let videoIndex = (index - 1) % 2
+                                guard videoIndex < videos.count else {
+                                    completion(.failure(.fileNotFound(subfolder))); return
+                                }
+                                let entry = videos[videoIndex]
+                                dlinks(fsIds: [entry.fs_id], token: token) { result in
+                                    switch result {
+                                    case .failure(let error):
+                                        completion(.failure(error))
+                                    case .success(let map):
+                                        if let url = map[entry.fs_id] {
+                                            completion(.success((url: url, fileName: entry.server_filename, folder: subfolder)))
+                                        } else {
+                                            completion(.failure(.badResponse))
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

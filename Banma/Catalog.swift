@@ -28,15 +28,15 @@ static func rhymesPath(root: String) -> String {
 root + "/斑马英语儿歌"
 }
 
-// MARK: - 百科主题（25 个，集数按清点结果；未注明的按 12 集）
+// MARK: - 百科主题（25 个，集数按 2026-12-01 核对结果；mini百科 7 个子文件夹各 2 集，共 14 集）
 
 static let encyclopediaTopics: [(name: String, episodes: Int)] = [
 ("史前人类", 12), ("哺乳动物", 12), ("航天航空", 12), ("考古", 12),
-("昆虫", 12), ("鸟类", 12), ("史记", 13), ("天文", 12),
-("鱼类", 12), ("植物", 12), ("mini百科", 7), ("海洋动物", 12),
-("机械", 12), ("揭秘食物", 12), ("微生物", 12), ("岩石与矿物", 14),
+("昆虫", 12), ("鸟类", 12), ("史记", 12), ("天文", 12),
+("鱼类", 12), ("植物", 12), ("mini百科", 14), ("海洋动物", 12),
+("机械", 12), ("揭秘食物", 12), ("微生物", 12), ("岩石与矿物", 12),
 ("地貌", 12), ("古生代动物", 12), ("恐龙", 12), ("欧洲文明", 12),
-("人体", 12), ("生活中的化学", 13), ("世界古代文明", 12), ("伟大的发明", 12), ("物理", 12),
+("人体", 12), ("生活中的化学", 12), ("世界古代文明", 12), ("伟大的发明", 12), ("物理", 12),
 ]
 
 /// 已知带课名的集（只核对到恐龙主题的两集，其余显示“第 N 集”）
@@ -49,15 +49,34 @@ if let title = knownEpisodeTitles[topic]?[index] { return title}
 return "第\(index)集"
 }
 
-// MARK: - 英语儿歌（25 首；只核对到 5 首的歌名，其余显示“第 N 首”）
+// MARK: - 英语儿歌（25 首；2026-12-01 逐个核对过的真实歌名，标点原样）
 
 static let knownRhymeTitles: [Int: String] = [
 1: "The Alphabet Song",
 2: "Bingo",
 3: "Wheels on the Bus",
-7: "Five Little Ducks",
-16: "The Ants Go Marching",
-25: "Twinkle Twinkle Little Star",
+4: "Hokey Pokey",
+5: "Old MacDonald Had a Farm",
+6: "If You're Happy and You Know It",
+7: "Jingle Bells",
+8: "Five Little Monkeys Jumping on the Bed",
+9: "Head，Shoulders，Knees and Toes",
+10: "In Outer Space",
+11: "Zack Went Over the Mountain",
+12: "Rain,Rain,Go Away",
+13: "We Like to Play Sports and Games",
+14: "I'm a Little Teapot",
+15: "Walking in the Jungle",
+16: "What's Your Favorite Color？",
+17: "Jelly on a plate",
+18: "The Muffin Man",
+19: "I Love Bubbles",
+20: "Happy New Year",
+21: "Once I Caught a Fish Alive",
+22: "Clap Along with Me",
+23: "Go Away",
+24: "Humpty Dumpty",
+25: "Twinkle,Twinkle,Little Star",
 ]
 
 static func rhymeTitle(index: Int) -> String {

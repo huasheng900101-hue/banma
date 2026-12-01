@@ -99,12 +99,32 @@ final class ProgressStore: ObservableObject {
     @Published private(set) var completed: Set<String> = []
     @Published private(set) var stars: Int = 0
 
+    /// 每个视频看到哪了（秒），key 是课/集的 id；中途退出下次接着看。
+    @Published private(set) var positions: [String: Double] = [:]
+
+    /// 每节课是什么时候学完的（key 是课/集的 id），用来算每周学习报告。
+    private(set) var completedDates: [String: Date] = [:]
+
     private let completedKey = "banma.completed.v1"
     private let starsKey = "banma.stars.v1"
+    private let positionsKey = "banma.positions.v1"
+    private let completedDatesKey = "banma.completedDates.v1"
 
     init() {
         completed = Set(UserDefaults.standard.stringArray(forKey: completedKey) ?? [])
         stars = UserDefaults.standard.integer(forKey: starsKey)
+        let raw = UserDefaults.standard.dictionary(forKey: positionsKey) ?? [:]
+        var loaded: [String: Double] = [:]
+        for (key, value) in raw {
+            if let number = value as? NSNumber { loaded[key] = number.doubleValue }
+        }
+        positions = loaded
+        let rawDates = UserDefaults.standard.dictionary(forKey: completedDatesKey) ?? [:]
+        var loadedDates: [String: Date] = [:]
+        for (key, value) in rawDates {
+            if let number = value as? NSNumber { loadedDates[key] = Date(timeIntervalSince1970: number.doubleValue) }
+        }
+        completedDates = loadedDates
     }
 
     func isComplete(_ id: String) -> Bool { completed.contains(id) }
@@ -113,6 +133,34 @@ final class ProgressStore: ObservableObject {
         guard !completed.contains(id) else { return }
         completed.insert(id)
         stars += 1
+        completedDates[id] = Date()
+        positions.removeValue(forKey: id)
+        save()
+    }
+
+    /// 本周学了几节（从周一开始算；一节课一颗星，所以星星数也一样）。
+    func completedThisWeekCount() -> Int {
+        let calendar = Calendar.current
+        let components = calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: Date())
+        guard let weekStart = calendar.date(from: components) else { return 0 }
+        return completedDates.values.filter { $0 >= weekStart }.count
+    }
+
+    /// 下次打开接着看的位置（秒）。不到 5 秒当从头看；播完了的位置会被清掉。
+    func position(for id: String) -> Double? {
+        guard let seconds = positions[id], seconds >= 5 else { return nil }
+        return seconds
+    }
+
+    func savePosition(_ id: String, _ seconds: Double) {
+        guard seconds >= 5, seconds.isFinite else { return }
+        positions[id] = seconds
+        save()
+    }
+
+    /// 视频播完了（或清记录时）把位置清掉，下次从头看。
+    func clearPosition(_ id: String) {
+        positions.removeValue(forKey: id)
         save()
     }
 
@@ -123,27 +171,42 @@ final class ProgressStore: ObservableObject {
     func reset() {
         completed.removeAll()
         stars = 0
+        positions.removeAll()
+        completedDates.removeAll()
         save()
     }
 
     private func save() {
         UserDefaults.standard.set(Array(completed), forKey: completedKey)
         UserDefaults.standard.set(stars, forKey: starsKey)
+        UserDefaults.standard.set(positions, forKey: positionsKey)
+        var dates: [String: Double] = [:]
+        for (key, date) in completedDates { dates[key] = date.timeIntervalSince1970 }
+        UserDefaults.standard.set(dates, forKey: completedDatesKey)
     }
 }
 
 extension ProgressStore {
     /// 每科下一节没学完的课（按 S1→S4、周、节的顺序找）
     func nextLesson(for subject: Subject) -> Lesson? {
+        nextLessons(for: subject, count: 1).first
+    }
+
+    /// 每科接下来没学完的课（按 S1→S4、周、节的顺序找，最多 count 节）。
+    func nextLessons(for subject: Subject, count: Int) -> [Lesson] {
+        var result: [Lesson] = []
         for level in 1...4 {
             for week in 1...48 {
                 for number in 1...5 {
                     let lesson = Lesson(subject: subject, level: level, week: week, number: number)
-                    if !completed.contains(lesson.id) { return lesson }
+                    if !completed.contains(lesson.id) {
+                        result.append(lesson)
+                        if result.count >= count { return result }
+                    }
                 }
             }
         }
-        return nil
+        return result
     }
 
     /// 某一级里某一周完成情况
@@ -181,10 +244,52 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(baiduSecretKey, forKey: "banma.baiduSecret") }
     }
 
+    /// 外观：0 跟随系统，1 浅色，2 深色。
+    @Published var appearance: Int {
+        didSet { UserDefaults.standard.set(appearance, forKey: "banma.appearance") }
+    }
+
+    /// 每天每科几节（1–3）。
+    @Published var lessonsPerDay: Int {
+        didSet { UserDefaults.standard.set(lessonsPerDay, forKey: "banma.lessonsPerDay") }
+    }
+
+    /// 播放速度（0.75 / 1 / 1.25 / 1.5）。
+    @Published var playbackSpeed: Double {
+        didSet { UserDefaults.standard.set(playbackSpeed, forKey: "banma.playbackSpeed") }
+    }
+
+    /// 每天学习提醒。
+    @Published var reminderEnabled: Bool {
+        didSet { UserDefaults.standard.set(reminderEnabled, forKey: "banma.reminderEnabled") }
+    }
+    @Published var reminderHour: Int {
+        didSet { UserDefaults.standard.set(reminderHour, forKey: "banma.reminderHour") }
+    }
+    @Published var reminderMinute: Int {
+        didSet { UserDefaults.standard.set(reminderMinute, forKey: "banma.reminderMinute") }
+    }
+
+    /// 家长锁：进设置和清除学习记录要先答一道算术题。
+    @Published var parentalLockEnabled: Bool {
+        didSet { UserDefaults.standard.set(parentalLockEnabled, forKey: "banma.parentalLockEnabled") }
+    }
+
     init() {
         baiduRoot = UserDefaults.standard.string(forKey: "banma.baiduRoot") ?? "/斑马全套"
         baiduUsername = UserDefaults.standard.string(forKey: "banma.baiduUsername")
         baiduAppKey = UserDefaults.standard.string(forKey: "banma.baiduAppKey") ?? ""
         baiduSecretKey = UserDefaults.standard.string(forKey: "banma.baiduSecret") ?? ""
+        appearance = UserDefaults.standard.integer(forKey: "banma.appearance")
+        let savedLessons = UserDefaults.standard.integer(forKey: "banma.lessonsPerDay")
+        lessonsPerDay = (1...3).contains(savedLessons) ? savedLessons : 1
+        let savedSpeed = UserDefaults.standard.double(forKey: "banma.playbackSpeed")
+        playbackSpeed = [0.75, 1.0, 1.25, 1.5].contains(savedSpeed) ? savedSpeed : 1.0
+        reminderEnabled = UserDefaults.standard.bool(forKey: "banma.reminderEnabled")
+        reminderHour = UserDefaults.standard.integer(forKey: "banma.reminderHour")
+        if !(0...23).contains(reminderHour) { reminderHour = 16 }
+        reminderMinute = UserDefaults.standard.integer(forKey: "banma.reminderMinute")
+        if !(0...59).contains(reminderMinute) { reminderMinute = 0 }
+        parentalLockEnabled = UserDefaults.standard.bool(forKey: "banma.parentalLockEnabled")
     }
 }

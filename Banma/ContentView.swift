@@ -48,7 +48,7 @@ struct HomeView: View {
     private var todayTasks: [PlayTarget] {
         var targets: [PlayTarget] = []
         for subject in [Subject.english, .reading, .thinking] {
-            if let lesson = progress.nextLesson(for: subject) {
+            for lesson in progress.nextLessons(for: subject, count: settings.lessonsPerDay) {
                 targets.append(.lesson(lesson))
             }
         }
@@ -147,6 +147,9 @@ struct HomeView: View {
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: Subject.self) { subject in
                 LevelBrowserView(subject: subject)
+            }
+            .navigationDestination(for: WeekRef.self) { ref in
+                WeekView(ref: ref)
             }
             .fullScreenCover(item: $playing) { target in
                 LessonPlayerView(target: target)
@@ -692,6 +695,14 @@ struct ProfileView: View {
     @State private var showLink = false
     @State private var showResetAlert = false
     @State private var showResetAlert2 = false
+    @State private var showSettings = false
+    @State private var lockPurpose: LockPurpose?
+
+    /// 家长锁要拦住的事：进设置 / 清除学习记录。
+    private enum LockPurpose: String, Identifiable {
+        case settings, reset
+        var id: String { rawValue }
+    }
     @State private var rootPath = ""
     @State private var checkingUpdate = false
     @State private var updateAlert: String?
@@ -764,7 +775,10 @@ struct ProfileView: View {
 
     private var resetSection: some View {
         Section {
-            Button("清除学习记录", role: .destructive) { showResetAlert = true }
+            Button("清除学习记录", role: .destructive) {
+                if settings.parentalLockEnabled { lockPurpose = .reset }
+                else { showResetAlert = true }
+            }
         }
     }
 
@@ -814,9 +828,31 @@ struct ProfileView: View {
             .scrollContentBackground(.hidden)
             .background(BanmaBackground())
             .navigationTitle("我的")
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button {
+                        if settings.parentalLockEnabled { lockPurpose = .settings }
+                        else { showSettings = true }
+                    } label: {
+                        Image(systemName: "gearshape")
+                    }
+                }
+            }
             .onAppear {
                 rootPath = settings.baiduRoot
                 BaiduAPI.refreshLogin { name in settings.baiduUsername = name }
+            }
+            .sheet(isPresented: $showSettings) {
+                SettingsView()
+            }
+            .sheet(item: $lockPurpose) { purpose in
+                ParentLockView(onUnlock: {
+                    lockPurpose = nil
+                    if purpose == .settings { showSettings = true }
+                    else { showResetAlert = true }
+                }, onCancel: {
+                    lockPurpose = nil
+                })
             }
             .alert("确定要清除全部学习记录吗？", isPresented: $showResetAlert) {
                 Button("再想想", role: .cancel) {}
