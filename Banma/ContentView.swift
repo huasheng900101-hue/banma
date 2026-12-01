@@ -778,7 +778,7 @@ struct ProfileView: View {
     }
 
     private var aboutSection: some View {
-        Section("关于") {
+        Section {
             HStack {
                 Text("当前版本")
                 Spacer()
@@ -795,6 +795,8 @@ struct ProfileView: View {
                 }
             }
             .disabled(checkingUpdate)
+        } header: {
+            Text("关于")
         } footer: {
             Text("给哈哈的学习小帮手")
         }
