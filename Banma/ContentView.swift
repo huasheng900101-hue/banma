@@ -693,6 +693,10 @@ struct ProfileView: View {
     @State private var availableRelease: UpdateChecker.Release?
     @State private var shareItem: ShareItem?
 
+    private var updateNoteTexts: [String] {
+        ReleaseNotes.currentItems.map { item in "· " + item }
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -752,8 +756,8 @@ struct ProfileView: View {
                 }
 
                 Section("更新内容 · 斑马 \(ReleaseNotes.currentVersion)") {
-                    ForEach(ReleaseNotes.currentItems, id: \.self) { item in
-                        Text("· " + item)
+                    ForEach(updateNoteTexts, id: \.self) { text in
+                        Text(text)
                             .font(.subheadline)
                     }
                 }
