@@ -277,9 +277,6 @@ struct LessonPlayerView: View {
                 }
             }
             VStack(spacing: 12) {
-                Text("看完会自动进复习")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
                 Button("看完了，去复习") {
                     stage = .reviewing
                 }
@@ -288,17 +285,6 @@ struct LessonPlayerView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
                 .banmaGlass(tint: target.accentColor, interactive: true, cornerRadius: 16)
-                Button {
-                    setLandscape(!isLandscape)
-                } label: {
-                    Label(landscapeButtonTitle, systemImage: isLandscape ? "rectangle.portrait" : "rectangle.landscape")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(Color(.secondarySystemBackground))
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                }
             }
             .padding()
             .background(Color(.systemBackground))
@@ -348,14 +334,6 @@ struct LessonPlayerView: View {
         }, onFullscreen: {
             isLandscape = !isFullscreen
         })
-    }
-
-    /// 底部按钮的文字：iPhone 上是横屏/竖屏切换；iPad 上不转方向，就是全屏/退出全屏。
-    private var landscapeButtonTitle: String {
-        if UIDevice.current.userInterfaceIdiom == .pad {
-            return isLandscape ? "退出全屏" : "全屏播放"
-        }
-        return isLandscape ? "切回竖屏" : "横屏播放"
     }
 
     /// 全屏开关：只改状态；iPhone 上全屏画面是另外一层盖上去、转了 90 度的播放器，
