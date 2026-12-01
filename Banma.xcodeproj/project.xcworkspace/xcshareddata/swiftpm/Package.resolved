@@ -1,0 +1,14 @@
+{
+  "pins": [
+    {
+      "identity": "vlckit",
+      "kind": "remoteSourceControl",
+      "location": "https://code.videolan.org/videolan/VLCKit",
+      "state": {
+        "branch": "master",
+        "revision": "e596c1935260207d8e5d5c5ff91989576d2381dc"
+      }
+    }
+  ],
+  "version": 3
+}
