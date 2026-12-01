@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 
 /// 课程表数据：级别、周、节的组织方式，以及网盘文件夹路径。
-/// 注意：网盘里的文件夹名经常带之类的前后缀，而且每个级别写法都不一样，
+/// 注意：网盘里的文件夹名经常带【完结】之类的前后缀，而且每个级别写法都不一样，
 /// 所以课和百科的文件夹一律动态找（BaiduAPI.resolveLessonFolder / resolveEncyclopediaTopicFolder），
 /// 这里只留已经核对过的准确名字和不用拼路径的数据。
 enum Catalog {
@@ -123,7 +123,7 @@ if fileName.hasPrefix("第") {
 let digits = fileName.dropFirst().prefix(while: { $0.isNumber})
 return Int(digits)
 }
-let first = fileName.split(separator: ".").first.map(String.init)?? ""
+let first = fileName.split(separator: ".").first.map(String.init) ?? ""
 return Int(first)
 }
 
@@ -148,7 +148,7 @@ return name
 /// 打开网盘里某个文件夹的网页地址（新版网页用 disk/main#/all?path=…）
 static func baiduFolderURL(path: String) -> URL? {
 var components = URLComponents(string: "https://pan.baidu.com/disk/main")
-let encoded = path.addingPercentEncoding(withAllowedCharacters:.urlQueryAllowed)?? path
+let encoded = path.addingPercentEncoding(withAllowedCharacters:.urlQueryAllowed) ?? path
 components?.fragment = "/all?path=" + encoded + "&vmode=list"
 return components?.url
 }
