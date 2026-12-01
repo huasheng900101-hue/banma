@@ -15,7 +15,8 @@ struct VLCPlayerView: UIViewControllerRepresentable {
     let onPosition: (Double) -> Void
     let onFullscreen: () -> Void
     /// 控制栏显隐变化时告诉外面一声，iPad 顶栏跟着一起藏/一起回来。
-    let onControlsVisibilityChanged: ((Bool) -> Void)? = nil
+    /// 注意：这里不能写 `= nil` 默认值——显式 init 里会再赋一次值，`let` 被初始化两次就编不过（#11 的教训）。
+    let onControlsVisibilityChanged: ((Bool) -> Void)?
 
     /// 显式 init：不依赖编译器自动生成的成员初始化器（#10 曾报 extra argument 'onControlsVisibilityChanged'，显式写出来最稳妥）。
     init(url: URL,
