@@ -17,6 +17,31 @@ struct VLCPlayerView: UIViewControllerRepresentable {
     /// 控制栏显隐变化时告诉外面一声，iPad 顶栏跟着一起藏/一起回来。
     let onControlsVisibilityChanged: ((Bool) -> Void)? = nil
 
+    /// 显式 init：不依赖编译器自动生成的成员初始化器（#10 曾报 extra argument 'onControlsVisibilityChanged'，显式写出来最稳妥）。
+    init(url: URL,
+         playbackSpeed: Double,
+         startPosition: Double,
+         volume: Double,
+         pauseOnBackground: Bool,
+         autoHideControls: Bool,
+         onEnded: @escaping () -> Void,
+         onFailed: @escaping () -> Void,
+         onPosition: @escaping (Double) -> Void,
+         onFullscreen: @escaping () -> Void,
+         onControlsVisibilityChanged: ((Bool) -> Void)? = nil) {
+        self.url = url
+        self.playbackSpeed = playbackSpeed
+        self.startPosition = startPosition
+        self.volume = volume
+        self.pauseOnBackground = pauseOnBackground
+        self.autoHideControls = autoHideControls
+        self.onEnded = onEnded
+        self.onFailed = onFailed
+        self.onPosition = onPosition
+        self.onFullscreen = onFullscreen
+        self.onControlsVisibilityChanged = onControlsVisibilityChanged
+    }
+
     func makeUIViewController(context: Context) -> VLCPlayerViewController {
         let vc = VLCPlayerViewController()
         vc.url = url
