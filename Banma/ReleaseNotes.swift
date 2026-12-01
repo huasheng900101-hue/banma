@@ -2,9 +2,14 @@ import Foundation
 
 /// 每个版本的更新内容：显示在“我的 → 更新内容”里，也用于 GitHub 发布页。
 enum ReleaseNotes {
-static let currentVersion = "1.4.8"
+static let currentVersion = "1.4.9"
 
 static let notes: [(version: String, items: [String])] = [
+("1.4.9", [
+"修了 iPhone 横屏全屏：之前视频转过来只占上面一部分、下面大片黑的，现在居中铺满整个屏幕",
+"iPad 的退出按钮做成玻璃了：导航栏上的退出按钮改成玻璃样式，浮在视频上",
+"修了 iPad 上退出按钮点不动：退出按钮挪到真正的导航栏上（导航栏背景透明，没有白条），点一下就退出",
+]),
 ("1.4.8", [
 "看完视频自动进复习：去掉了播放页下面的“看完了，去复习”按钮，视频播完自动进复习打卡",
 "修了 iPad 上控制栏不会自动隐藏：改成每半秒检查一次，播着超过 3 秒没动就收起来",
