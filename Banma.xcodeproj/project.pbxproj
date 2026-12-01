@@ -23,14 +23,14 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://code.videolan.org/videolan/VLCKit";
 			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 3.0.0;
+				kind = branch;
+				branch = "master";
 			};
 		};
 		7F57D179D1F34DE66B88FF4F = {
 			isa = XCSwiftPackageProductDependency;
 			package = FC0DB0B04E614783E3A90884;
-			productName = MobileVLCKit;
+			productName = VLCKit;
 		};
 		1D6461717E964E06CF468A6F = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
 		63A680A5107C24E39B7B63D3 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
