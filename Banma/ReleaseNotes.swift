@@ -2,9 +2,12 @@ import Foundation
 
 /// 每个版本的更新内容：显示在“我的 → 更新内容”里，也用于 GitHub 发布页。
 enum ReleaseNotes {
-static let currentVersion = "1.4"
+static let currentVersion = "1.4.1"
 
 static let notes: [(version: String, items: [String])] = [
+("1.4.1", [
+"修好了视频黑屏播不出来：直链的签名不能被改写，现在原样保留链接再拼 token",
+]),
 ("1.4", [
 "登录改成官方关联方式：去百度开放平台建个应用，关联一次，之后自动续期，不会再掉登录",
 "视频、单词卡、练习都走官方接口，更稳了",

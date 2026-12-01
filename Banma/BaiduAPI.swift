@@ -300,14 +300,15 @@ enum BaiduAPI {
             guard response.errno == 0 else { done(.failure(.api(response.errno))); return }
             var map = [Int64: URL]()
             for entry in response.list ?? [] {
-                // 直链有时是 http，统一改成 https，再拼上 access_token 才能用
-                if var urlComponents = URLComponents(string: entry.dlink) {
-                    urlComponents.scheme = "https"
-                    var items = urlComponents.queryItems ?? []
-                    items.append(URLQueryItem(name: "access_token", value: token))
-                    urlComponents.queryItems = items
-                    if let url = urlComponents.url { map[entry.fsId] = url }
+                // 直链本身带签名，不能用 URLComponents 解析再拼回去——
+                // 解析时会把签名里的 %2F 这类转义改写掉，签名就失效了，播出来就是黑屏。
+                // 所以直接拼字符串，原样保留链接，只改协议头、再拼上 access_token。
+                var link = entry.dlink
+                if link.hasPrefix("http://") {
+                    link = "https://" + link.dropFirst("http://".count)
                 }
+                link += (link.contains("?") ? "&" : "?") + "access_token=" + token
+                if let url = URL(string: link) { map[entry.fsId] = url }
             }
             done(.success(map))
         }
