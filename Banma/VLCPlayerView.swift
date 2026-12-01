@@ -1,6 +1,6 @@
 import UIKit
 import SwiftUI
-import MobileVLCKit
+import VLCKit
 
 /// 内置播放器（VLC）：不走系统播放器，也不走百度网页，.ts/.mp4/.mov 都能播。
 struct VLCPlayerView: UIViewControllerRepresentable {
