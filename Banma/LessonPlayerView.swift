@@ -104,6 +104,18 @@ enum PlayTarget: Identifiable {
         }
     }
 
+    /// 复习时给爸爸妈妈看的这节课内容要点（只百科和熊猫博士有）
+    var outline: [String]? {
+        switch self {
+        case .episode(let e):
+            return Catalog.encyclopediaOutlines[e.topic]
+        case .panda(let p):
+            return Catalog.pandaOutlines[p.topic]
+        default:
+            return nil
+        }
+    }
+
     /// 看完后的复习类型
     var review: ReviewKind {
         switch self {
@@ -381,11 +393,31 @@ struct ReviewView: View {
                         pdfTarget = PDFTarget(title: "S1第\(month)月练习", kind: .month(month))
                     }
                 case .plain:
-                    Text("想一想这节课学到了什么，跟爸爸妈妈讲一讲吧。")
-                        .font(.headline)
+                    if let outline = target.outline {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("这节课讲了什么（给爸爸妈妈看）")
+                                .font(.headline)
+                            ForEach(outline, id: \.self) { point in
+                                HStack(alignment: .top, spacing: 8) {
+                                    Text("•")
+                                    Text(point)
+                                        .font(.subheadline)
+                                }
+                            }
+                            Text("让孩子讲一讲，讲得对就打卡吧。")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
                         .padding()
-                        .frame(maxWidth: .infinity)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .banmaGlass(cornerRadius: 16)
+                    } else {
+                        Text("想一想这节课学到了什么，跟爸爸妈妈讲一讲吧。")
+                            .font(.headline)
+                            .padding()
+                            .frame(maxWidth: .infinity)
+                            .banmaGlass(cornerRadius: 16)
+                    }
                 }
 
                 Button("复习完了，打卡") {
