@@ -2,9 +2,13 @@ import Foundation
 
 /// 每个版本的更新内容：显示在“我的 → 更新内容”里，也用于 GitHub 发布页。
 enum ReleaseNotes {
-static let currentVersion = "1.3"
+static let currentVersion = "1.3.1"
 
 static let notes: [(version: String, items: [String])] = [
+("1.3.1", [
+"修好了视频打不开（错误 -6）：百度接口除了登录凭证还要另外一个 STOKEN，现在一起带上了",
+"登录不再几秒就掉",
+]),
 ("1.3", [
 "视频打不开修好了：现在 app 自己去网盘里找文件夹，名字带【完结】之类的也能找到",
 "整个界面换成液态玻璃",

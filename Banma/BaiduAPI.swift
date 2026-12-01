@@ -35,10 +35,20 @@ enum BaiduAPI {
 
     // MARK: - 登录态（登录用的 cookie 存在 app 自己的网页存储里）
 
-    /// 读登录 cookie。登录是在 app 内的百度网页里完成的，密码 app 碰不到。
+    /// 读登录 cookie，拼成完整的 Cookie 请求头。
+    /// 只发 BDUSS 不够：百度网页接口还要 STOKEN，缺了就报 errno -6（未登录）。
+    /// 登录是在 app 内的百度网页里完成的，密码 app 碰不到。
+    /// 返回的是整个 Cookie 头的值（"BDUSS=xxx; STOKEN=yyy"），调用处直接拿去当 Cookie 头用；
+    /// 传给下面各函数的 `bduss` 参数也是这个完整请求头，不只是 BDUSS 本身。
     static func bduss(completion: @escaping (String?) -> Void) {
         WKWebsiteDataStore.default().httpCookieStore.getAllCookies { cookies in
-            let value = cookies.first { $0.name == "BDUSS" && $0.domain.contains("baidu.com") }?.value
+            let bduss = cookies.first { $0.name == "BDUSS" && $0.domain.contains("baidu.com") }?.value
+            let stoken = cookies.first { $0.name == "STOKEN" && $0.domain.contains("baidu.com") }?.value
+            var value: String?
+            if let bduss = bduss {
+                value = "BDUSS=\(bduss)"
+                if let stoken = stoken { value = value! + "; STOKEN=\(stoken)" }
+            }
             DispatchQueue.main.async { completion(value) }
         }
     }
@@ -82,7 +92,7 @@ enum BaiduAPI {
 
     private static func fetchHomeHTML(bduss: String, completion: @escaping (Result<String, BaiduError>) -> Void) {
         var request = URLRequest(url: URL(string: "https://pan.baidu.com/disk/home")!)
-        request.setValue("BDUSS=\(bduss)", forHTTPHeaderField: "Cookie")
+        request.setValue(bduss, forHTTPHeaderField: "Cookie")
         request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
         URLSession.shared.dataTask(with: request) { data, response, error in
             let done: (Result<String, BaiduError>) -> Void = { result in
@@ -159,7 +169,7 @@ enum BaiduAPI {
             URLQueryItem(name: "page", value: "1"),
         ]
         var request = URLRequest(url: components.url!)
-        request.setValue("BDUSS=\(bduss)", forHTTPHeaderField: "Cookie")
+        request.setValue(bduss, forHTTPHeaderField: "Cookie")
         request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
         URLSession.shared.dataTask(with: request) { data, _, error in
             let done: (Result<[FileEntry], BaiduError>) -> Void = { result in
@@ -212,7 +222,7 @@ enum BaiduAPI {
                 var request = URLRequest(url: URL(string: "https://pan.baidu.com/api/download")!)
                 request.httpMethod = "POST"
                 request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-                request.setValue("BDUSS=\(bduss)", forHTTPHeaderField: "Cookie")
+                request.setValue(bduss, forHTTPHeaderField: "Cookie")
                 let fidlist = "[" + fsIds.map(String.init).joined(separator: ",") + "]"
                 var body = URLComponents()
                 body.queryItems = [
@@ -492,7 +502,7 @@ enum BaiduAPI {
         var components = URLComponents(string: "https://pan.baidu.com/rest/2.0/xpan/nas")!
         components.queryItems = [URLQueryItem(name: "method", value: "uinfo")]
         var request = URLRequest(url: components.url!)
-        request.setValue("BDUSS=\(bduss)", forHTTPHeaderField: "Cookie")
+        request.setValue(bduss, forHTTPHeaderField: "Cookie")
         URLSession.shared.dataTask(with: request) { data, _, error in
             let done: (Result<UserInfo, BaiduError>) -> Void = { result in
                 DispatchQueue.main.async { completion(result) }

@@ -306,7 +306,7 @@ struct NativeVideoPlayer: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         // 直链本身带签名；Cookie 用字符串 key 传（AVURLAssetHTTPHeaderFieldsKey 这个常量在部分 SDK 里 Swift 找不到，写字符串效果一样）
-        let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": ["Cookie": "BDUSS=\(bduss)"]])
+        let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": ["Cookie": bduss]])
         let item = AVPlayerItem(asset: asset)
         let player = AVPlayer(playerItem: item)
         let controller = AVPlayerViewController()
@@ -553,7 +553,7 @@ struct WordCardImage: View {
 
     private func load() {
         var request = URLRequest(url: url)
-        request.setValue("BDUSS=\(bduss)", forHTTPHeaderField: "Cookie")
+        request.setValue(bduss, forHTTPHeaderField: "Cookie")
         URLSession.shared.dataTask(with: request) { data, _, _ in
             DispatchQueue.main.async {
                 if let data = data, let loaded = UIImage(data: data) {
@@ -629,7 +629,7 @@ struct PDFReviewView: View {
                     state = .failed(error.localizedDescription)
                 case .success(let url):
                     var request = URLRequest(url: url)
-                    request.setValue("BDUSS=\(bduss)", forHTTPHeaderField: "Cookie")
+                    request.setValue(bduss, forHTTPHeaderField: "Cookie")
                     URLSession.shared.dataTask(with: request) { data, _, _ in
                         DispatchQueue.main.async {
                             if let data = data, let document = PDFDocument(data: data) {
