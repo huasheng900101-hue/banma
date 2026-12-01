@@ -12,8 +12,13 @@ jobs:
       - name: Select Xcode
         run: sudo xcode-select -s /Applications/Xcode.app
 
-      - name: Resolve Packages
-        run: xcodebuild -resolvePackageDependencies -project Banma.xcodeproj
+      - name: Download VLCKit
+        run: |
+          curl -L -o /tmp/VLCKit.zip "https://download.videolan.org/cocoapods/unstable/VLCKit-4.0-20261109-1916.zip"
+          echo "1fec7232f88e706f44d9a015133e08d742166eb2666cb44915c9f570bf339463  /tmp/VLCKit.zip" | shasum -a 256 -c -
+          mkdir -p Vendor
+          unzip -q /tmp/VLCKit.zip "VLCKit.xcframework/*" -d Vendor
+          ls -d Vendor/VLCKit.xcframework
 
       - name: Build
         run: |
