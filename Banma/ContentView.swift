@@ -613,12 +613,12 @@ struct PandaEpisodeListView: View {
     private func load() {
         episodes = nil
         loadError = nil
-        BaiduAPI.bduss { cookie in
-            guard let bduss = cookie else {
-                loadError = "还没登录百度网盘，先去“我的”里登录。"
+        BaiduAPI.validAccessToken { token in
+            guard let token = token else {
+                loadError = "还没关联百度网盘，先去“我的”里关联。"
                 return
             }
-            BaiduAPI.list(dir: Catalog.pandaTopicPath(root: settings.baiduRoot, topic: topic), bduss: bduss) { result in
+            BaiduAPI.list(dir: Catalog.pandaTopicPath(root: settings.baiduRoot, topic: topic), token: token) { result in
                 switch result {
                 case .failure(let error):
                     loadError = error.localizedDescription
@@ -689,7 +689,7 @@ struct RhymesView: View {
 struct ProfileView: View {
     @EnvironmentObject var progress: ProgressStore
     @EnvironmentObject var settings: AppSettings
-    @State private var showLogin = false
+    @State private var showLink = false
     @State private var showResetAlert = false
     @State private var showResetAlert2 = false
     @State private var rootPath = ""
@@ -697,7 +697,6 @@ struct ProfileView: View {
     @State private var updateAlert: String?
     @State private var availableRelease: UpdateChecker.Release?
     @State private var shareItem: ShareItem?
-    @State private var cookieDiag = ""
 
     private var updateNoteTexts: [String] {
         ReleaseNotes.currentItems.map { item in "· " + item }
@@ -737,16 +736,16 @@ struct ProfileView: View {
         Section("百度网盘") {
             if let name = settings.baiduUsername {
                 HStack {
-                    Text("已登录")
+                    Text("已关联")
                     Spacer()
                     Text(name)
                         .foregroundStyle(.secondary)
                 }
-                Button("退出登录", role: .destructive) {
+                Button("取消关联", role: .destructive) {
                     BaiduAPI.logout { settings.baiduUsername = nil }
                 }
             } else {
-                Button("登录百度网盘") { showLogin = true }
+                Button("关联百度网盘") { showLink = true }
             }
             HStack {
                 Text("斑马文件夹")
@@ -757,14 +756,9 @@ struct ProfileView: View {
                         settings.baiduRoot = newValue.isEmpty ? "/斑马全套" : newValue
                     }
             }
-            Text("视频存在你的网盘里，第一次用先登录百度账号；文件夹位置如果不一样，在这里改。")
+            Text("视频存在你的网盘里。第一次用先去百度网盘开放平台建个应用（免费），把 AppKey 和 SecretKey 填进来，再点关联；文件夹位置如果不一样，在这里改。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            if !cookieDiag.isEmpty {
-                Text("登录诊断：" + cookieDiag)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
         }
     }
 
@@ -823,7 +817,6 @@ struct ProfileView: View {
             .onAppear {
                 rootPath = settings.baiduRoot
                 BaiduAPI.refreshLogin { name in settings.baiduUsername = name }
-                BaiduAPI.cookieDiagnostics { cookieDiag = $0 }
             }
             .alert("确定要清除全部学习记录吗？", isPresented: $showResetAlert) {
                 Button("再想想", role: .cancel) {}
@@ -835,10 +828,10 @@ struct ProfileView: View {
             } message: {
                 Text("星星和完成记录都会清零，就没办法恢复了。")
             }
-            .sheet(isPresented: $showLogin, onDismiss: {
+            .sheet(isPresented: $showLink, onDismiss: {
                 BaiduAPI.refreshLogin { name in settings.baiduUsername = name }
             }) {
-                BaiduLoginView()
+                BaiduLinkView()
             }
             .alert("检查更新", isPresented: Binding(get: { updateAlert != nil }, set: { if !$0 { updateAlert = nil } })) {
                 Button("好") { updateAlert = nil }
@@ -890,20 +883,72 @@ struct ProfileView: View {
     }
 }
 
-struct BaiduLoginView: View {
+struct BaiduLinkView: View {
+    @EnvironmentObject var settings: AppSettings
     @Environment(\.dismiss) var dismiss
+    @State private var code = ""
+    @State private var message: String?
+    @State private var linking = false
 
     var body: some View {
         NavigationStack {
-            BaiduWebView(url: Catalog.baiduHomeURL, autoOpenFileName: nil)
-                .ignoresSafeArea()
-                .navigationTitle("登录百度网盘")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("完成") { dismiss() }
+            Form {
+                Section("第一步：填应用信息") {
+                    TextField("AppKey", text: $settings.baiduAppKey)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                    SecureField("SecretKey", text: $settings.baiduSecretKey)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                    Text("去百度网盘开放平台 pan.baidu.com/union 建一个应用（免费），应用类别选“软件”，把 AppKey 和 SecretKey 填进来。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Section("第二步：去百度授权") {
+                    Button("打开百度授权页") {
+                        if let url = BaiduAPI.authorizeURL(appKey: settings.baiduAppKey) {
+                            UIApplication.shared.open(url)
+                        }
+                    }
+                    .disabled(settings.baiduAppKey.isEmpty)
+                    Text("在打开的页面上登录百度账号，点“允许授权”，把页面显示的授权码复制回来。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Section("第三步：粘贴授权码") {
+                    TextField("授权码", text: $code)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                    Button(linking ? "正在关联…" : "完成关联") {
+                        linking = true
+                        message = nil
+                        BaiduAPI.exchangeCode(code.trimmingCharacters(in: .whitespacesAndNewlines)) { success in
+                            linking = false
+                            if success {
+                                BaiduAPI.refreshLogin { name in
+                                    settings.baiduUsername = name
+                                    dismiss()
+                                }
+                            } else {
+                                message = "关联失败，授权码可能过期了（10 分钟有效），重新拿一个再试。"
+                            }
+                        }
+                    }
+                    .disabled(code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || linking)
+                    if let message = message {
+                        Text(message)
+                            .font(.caption)
+                            .foregroundStyle(.red)
                     }
                 }
+            }
+            .navigationTitle("关联百度网盘")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+            }
         }
     }
 }

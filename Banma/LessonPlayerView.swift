@@ -57,12 +57,12 @@ enum PlayTarget: Identifiable {
     }
 
     /// 要打开的网盘文件夹路径（动态找：网盘里的名字经常带前后缀，硬拼不可靠）
-    func resolveFolderPath(root: String, bduss: String, completion: @escaping (Result<String, BaiduAPI.BaiduError>) -> Void) {
+    func resolveFolderPath(root: String, token: String, completion: @escaping (Result<String, BaiduAPI.BaiduError>) -> Void) {
         switch self {
         case .lesson(let l):
-            BaiduAPI.resolveLessonFolder(root: root, subject: l.subject, level: l.level, week: l.week, bduss: bduss, completion: completion)
+            BaiduAPI.resolveLessonFolder(root: root, subject: l.subject, level: l.level, week: l.week, token: token, completion: completion)
         case .episode(let e):
-            BaiduAPI.resolveEncyclopediaTopicFolder(root: root, topic: e.topic, bduss: bduss, completion: completion)
+            BaiduAPI.resolveEncyclopediaTopicFolder(root: root, topic: e.topic, token: token, completion: completion)
         case .rhyme:
             completion(.success(Catalog.rhymesPath(root: root)))
         case .panda(let p):
@@ -175,7 +175,7 @@ struct LessonPlayerView: View {
 
     enum VideoLoadState {
         case loading
-        case ready(URL, String)
+        case ready(URL)
         case failed(String)
     }
 
@@ -226,8 +226,8 @@ struct LessonPlayerView: View {
                                 .foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    case .ready(let url, let bduss):
-                        NativeVideoPlayer(url: url, bduss: bduss, onEnded: {
+                    case .ready(let url):
+                        NativeVideoPlayer(url: url, onEnded: {
                             stage = .reviewing
                         }, onFailed: {
                             loadState = .failed("这个视频播不起来，可以试试网页方式。")
@@ -271,21 +271,21 @@ struct LessonPlayerView: View {
     private func loadVideo() {
         loadState = .loading
         useWebFallback = false
-        BaiduAPI.bduss { cookie in
-            guard let bduss = cookie else {
-                loadState = .failed("还没登录百度网盘，先去“我的”里登录。")
+        BaiduAPI.validAccessToken { token in
+            guard let token = token else {
+                loadState = .failed("还没关联百度网盘，先去“我的”里关联。")
                 return
             }
-            target.resolveFolderPath(root: settings.baiduRoot, bduss: bduss) { result in
+            target.resolveFolderPath(root: settings.baiduRoot, token: token) { result in
                 switch result {
                 case .failure(let error):
                     loadState = .failed(error.localizedDescription)
                 case .success(let folder):
                     resolvedFolder = folder
-                    BaiduAPI.resolveFile(folder: folder, match: target.matchesFileName, bduss: bduss) { result in
+                    BaiduAPI.resolveFile(folder: folder, match: target.matchesFileName, token: token) { result in
                         switch result {
                         case .success(let url):
-                            loadState = .ready(url, bduss)
+                            loadState = .ready(url)
                         case .failure(let error):
                             loadState = .failed(error.localizedDescription)
                         }
@@ -300,13 +300,12 @@ struct LessonPlayerView: View {
 
 struct NativeVideoPlayer: UIViewControllerRepresentable {
     let url: URL
-    let bduss: String
     let onEnded: () -> Void
     let onFailed: () -> Void
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
-        // 直链本身带签名；Cookie 用字符串 key 传（AVURLAssetHTTPHeaderFieldsKey 这个常量在部分 SDK 里 Swift 找不到，写字符串效果一样）
-        let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": ["Cookie": bduss]])
+        // 直链里已经拼上了 access_token，直接就能播，不用再带 Cookie
+        let asset = AVURLAsset(url: url)
         let item = AVPlayerItem(asset: asset)
         let player = AVPlayer(playerItem: item)
         let controller = AVPlayerViewController()
@@ -442,7 +441,7 @@ struct WordCardGalleryView: View {
 
     enum GalleryState {
         case loading
-        case ready([URL], String)
+        case ready([URL])
         case failed(String)
     }
 
@@ -457,11 +456,11 @@ struct WordCardGalleryView: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
-                case .ready(let urls, let bduss):
+                case .ready(let urls):
                     ZStack(alignment: .bottom) {
                         TabView(selection: $selection) {
                             ForEach(urls.indices, id: \.self) { index in
-                                WordCardImage(url: urls[index], bduss: bduss)
+                                WordCardImage(url: urls[index])
                                     .tag(index)
                             }
                         }
@@ -500,23 +499,23 @@ struct WordCardGalleryView: View {
 
     private func load() {
         state = .loading
-        BaiduAPI.bduss { cookie in
-            guard let bduss = cookie else {
-                state = .failed("还没登录百度网盘，先去“我的”里登录。")
+        BaiduAPI.validAccessToken { token in
+            guard let token = token else {
+                state = .failed("还没关联百度网盘，先去“我的”里关联。")
                 return
             }
-            BaiduAPI.resolveWordCardFolder(root: settings.baiduRoot, ageGroup: ageGroup, bduss: bduss) { result in
+            BaiduAPI.resolveWordCardFolder(root: settings.baiduRoot, ageGroup: ageGroup, token: token) { result in
                 switch result {
                 case .failure(let error):
                     state = .failed(error.localizedDescription)
                 case .success(let folder):
-                    BaiduAPI.resolveImages(folder: folder, bduss: bduss) { result in
+                    BaiduAPI.resolveImages(folder: folder, token: token) { result in
                         switch result {
                         case .success(let urls):
                             if urls.isEmpty {
                                 state = .failed("这个文件夹里没有单词卡图片。")
                             } else {
-                                state = .ready(urls, bduss)
+                                state = .ready(urls)
                             }
                         case .failure(let error):
                             state = .failed(error.localizedDescription)
@@ -530,7 +529,6 @@ struct WordCardGalleryView: View {
 
 struct WordCardImage: View {
     let url: URL
-    let bduss: String
     @State private var image: UIImage?
     @State private var failed = false
 
@@ -552,8 +550,7 @@ struct WordCardImage: View {
     }
 
     private func load() {
-        var request = URLRequest(url: url)
-        request.setValue(bduss, forHTTPHeaderField: "Cookie")
+        let request = URLRequest(url: url)
         URLSession.shared.dataTask(with: request) { data, _, _ in
             DispatchQueue.main.async {
                 if let data = data, let loaded = UIImage(data: data) {
@@ -618,18 +615,17 @@ struct PDFReviewView: View {
 
     private func load() {
         state = .loading
-        BaiduAPI.bduss { cookie in
-            guard let bduss = cookie else {
-                state = .failed("还没登录百度网盘，先去“我的”里登录。")
+        BaiduAPI.validAccessToken { token in
+            guard let token = token else {
+                state = .failed("还没关联百度网盘，先去“我的”里关联。")
                 return
             }
-            BaiduAPI.resolveThinkingPDF(root: settings.baiduRoot, kind: target.kind, bduss: bduss) { result in
+            BaiduAPI.resolveThinkingPDF(root: settings.baiduRoot, kind: target.kind, token: token) { result in
                 switch result {
                 case .failure(let error):
                     state = .failed(error.localizedDescription)
                 case .success(let url):
-                    var request = URLRequest(url: url)
-                    request.setValue(bduss, forHTTPHeaderField: "Cookie")
+                    let request = URLRequest(url: url)
                     URLSession.shared.dataTask(with: request) { data, _, _ in
                         DispatchQueue.main.async {
                             if let data = data, let document = PDFDocument(data: data) {

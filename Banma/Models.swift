@@ -171,8 +171,20 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// 开放平台应用的 AppKey（关联百度网盘用）。
+    @Published var baiduAppKey: String {
+        didSet { UserDefaults.standard.set(baiduAppKey, forKey: "banma.baiduAppKey") }
+    }
+
+    /// 开放平台应用的 SecretKey（关联百度网盘用）。
+    @Published var baiduSecretKey: String {
+        didSet { UserDefaults.standard.set(baiduSecretKey, forKey: "banma.baiduSecret") }
+    }
+
     init() {
         baiduRoot = UserDefaults.standard.string(forKey: "banma.baiduRoot") ?? "/斑马全套"
         baiduUsername = UserDefaults.standard.string(forKey: "banma.baiduUsername")
+        baiduAppKey = UserDefaults.standard.string(forKey: "banma.baiduAppKey") ?? ""
+        baiduSecretKey = UserDefaults.standard.string(forKey: "banma.baiduSecret") ?? ""
     }
 }
