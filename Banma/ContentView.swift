@@ -47,15 +47,21 @@ struct HomeView: View {
 
     private var todayTasks: [PlayTarget] {
         var targets: [PlayTarget] = []
+        let subjectEnabled: [Subject: Bool] = [
+            .english: settings.todayEnglish,
+            .reading: settings.todayReading,
+            .thinking: settings.todayThinking,
+        ]
         for subject in [Subject.english, .reading, .thinking] {
+            guard subjectEnabled[subject] == true else { continue }
             for lesson in progress.nextLessons(for: subject, count: settings.lessonsPerDay) {
                 targets.append(.lesson(lesson))
             }
         }
-        if let episode = progress.nextEpisode() {
+        if settings.todayEncyclopedia, let episode = progress.nextEpisode() {
             targets.append(.episode(episode))
         }
-        if let panda = progress.nextPandaEpisode() {
+        if settings.todayPanda, let panda = progress.nextPandaEpisode() {
             targets.append(.panda(panda))
         }
         return targets

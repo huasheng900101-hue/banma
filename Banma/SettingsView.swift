@@ -44,6 +44,17 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
 
+                Section("今日课程") {
+                    Toggle("英语", isOn: $settings.todayEnglish)
+                    Toggle("阅读", isOn: $settings.todayReading)
+                    Toggle("思维", isOn: $settings.todayThinking)
+                    Toggle("百科", isOn: $settings.todayEncyclopedia)
+                    Toggle("熊猫博士", isOn: $settings.todayPanda)
+                    Text("今日任务里只出现打开的科，关掉的今天就不学。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
                 Section("播放") {
                     Picker("播放速度", selection: $settings.playbackSpeed) {
                         Text("0.75 倍").tag(0.75)

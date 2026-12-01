@@ -1,6 +1,4 @@
 import SwiftUI
-import AVKit
-import AVFoundation
 import PDFKit
 
 // MARK: - 可播放的东西：课 / 百科集 / 儿歌
@@ -168,10 +166,7 @@ struct LessonPlayerView: View {
 
     @State private var stage: Stage = .watching
     @State private var loadState: VideoLoadState = .loading
-    @State private var useWebFallback = false
     @State private var resolvedFolder: String?
-    /// .ts 走网页播时要自动点开的准确文件名（系统播放器播不了 .ts）。
-    @State private var webAutoOpenFileName: String?
     @State private var isLandscape = false
 
     enum Stage { case watching, reviewing, done }
@@ -208,54 +203,39 @@ struct LessonPlayerView: View {
     private var watchingView: some View {
         VStack(spacing: 0) {
             Group {
-                if useWebFallback {
-                    if let folder = resolvedFolder, let url = Catalog.baiduFolderURL(path: folder) {
-                        BaiduWebView(url: url, autoOpenFileName: webAutoOpenFileName ?? target.autoOpenFileName) {
-                            // 网页里视频播完了，自动进复习
-                            stage = .reviewing
-                        }
-                    } else {
-                        BaiduWebView(url: Catalog.baiduHomeURL, autoOpenFileName: nil) {
-                            stage = .reviewing
-                        }
+                switch loadState {
+                case .loading:
+                    VStack(spacing: 16) {
+                        ProgressView()
+                        Text("正在打开视频…")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                     }
-                } else {
-                    switch loadState {
-                    case .loading:
-                        VStack(spacing: 16) {
-                            ProgressView()
-                            Text("正在打开视频…")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    case .ready(let url):
-                        NativeVideoPlayer(url: url,
-                                          playbackSpeed: settings.playbackSpeed,
-                                          startPosition: progress.position(for: target.id) ?? 0,
-                                          onEnded: {
-                            // 播完了，位置清掉，下次从头看
-                            progress.clearPosition(target.id)
-                            stage = .reviewing
-                        }, onFailed: {
-                            loadState = .failed("这个视频播不起来，可以试试网页方式。")
-                        }, onPosition: { seconds in
-                            progress.savePosition(target.id, seconds)
-                        })
-                    case .failed(let message):
-                        VStack(spacing: 16) {
-                            Text(message)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.center)
-                            Button("重试") { loadVideo() }
-                                .font(.headline)
-                            Button("用百度网页打开") { useWebFallback = true }
-                                .font(.subheadline)
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .padding()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                case .ready(let url):
+                    VLCPlayerView(url: url,
+                                  playbackSpeed: settings.playbackSpeed,
+                                  startPosition: progress.position(for: target.id) ?? 0,
+                                  onEnded: {
+                        // 播完了，位置清掉，下次从头看
+                        progress.clearPosition(target.id)
+                        stage = .reviewing
+                    }, onFailed: {
+                        loadState = .failed("这个视频播不起来，点重试再试一次。")
+                    }, onPosition: { seconds in
+                        progress.savePosition(target.id, seconds)
+                    })
+                case .failed(let message):
+                    VStack(spacing: 16) {
+                        Text(message)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                        Button("重试") { loadVideo() }
+                            .font(.headline)
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding()
                 }
             }
             VStack(spacing: 12) {
@@ -297,11 +277,9 @@ struct LessonPlayerView: View {
         UIViewController.attemptRotationToDeviceOrientation()
     }
 
-    /// 直接拿视频的直链，不经过百度网页（先动态找到文件夹，再找文件）
+    /// 直接拿视频的直链（先动态找到文件夹，再找文件），用内置播放器播
     private func loadVideo() {
         loadState = .loading
-        useWebFallback = false
-        webAutoOpenFileName = nil
         BaiduAPI.validAccessToken { token in
             guard let token = token else {
                 loadState = .failed("还没关联百度网盘，先去“我的”里关联。")
@@ -312,9 +290,9 @@ struct LessonPlayerView: View {
                     switch result {
                     case .failure(let error):
                         loadState = .failed(error.localizedDescription)
-                    case .success(let (url, fileName, folder)):
+                    case .success(let (url, _, folder)):
                         resolvedFolder = folder
-                        finishResolving(url: url, fileName: fileName)
+                        loadState = .ready(url)
                     }
                 }
                 return
@@ -327,8 +305,8 @@ struct LessonPlayerView: View {
                     resolvedFolder = folder
                     BaiduAPI.resolveVideoFile(folder: folder, match: target.matchesFileName, token: token) { result in
                         switch result {
-                        case .success(let (url, fileName)):
-                            finishResolving(url: url, fileName: fileName)
+                        case .success(let (url, _)):
+                            loadState = .ready(url)
                         case .failure(let error):
                             loadState = .failed(error.localizedDescription)
                         }
@@ -338,110 +316,6 @@ struct LessonPlayerView: View {
         }
     }
 
-    /// 拿到直链和文件名后：.ts 走百度网页播（系统播放器播不了 .ts），其余直接播。
-    private func finishResolving(url: URL, fileName: String) {
-        if fileName.lowercased().hasSuffix(".ts") {
-            webAutoOpenFileName = fileName
-            useWebFallback = true
-            loadState = .ready(url)
-            return
-        }
-        loadState = .ready(url)
-    }
-}
-
-// MARK: - 手机自带的播放器（直接播直链）
-
-struct NativeVideoPlayer: UIViewControllerRepresentable {
-    let url: URL
-    /// 播放速度（0.75 / 1 / 1.25 / 1.5，设置里调）。
-    let playbackSpeed: Double
-    /// 上次看到的位置（秒），0 表示从头看。
-    let startPosition: Double
-    let onEnded: () -> Void
-    let onFailed: () -> Void
-    /// 播放中定期报位置（调用方记下来，下次接着看）。
-    let onPosition: (Double) -> Void
-
-    func makeUIViewController(context: Context) -> AVPlayerViewController {
-        // 直链里已经拼上了 access_token，直接就能播，不用再带 Cookie
-        let asset = AVURLAsset(url: url)
-        let item = AVPlayerItem(asset: asset)
-        let player = AVPlayer(playerItem: item)
-        context.coordinator.player = player
-        context.coordinator.onPosition = onPosition
-        if startPosition > 0 {
-            player.seek(to: CMTime(seconds: startPosition, preferredTimescale: 600))
-        }
-        let controller = AVPlayerViewController()
-        controller.player = player
-        controller.showsPlaybackControls = true
-        NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.itemDidEnd(_:)), name: .AVPlayerItemDidPlayToEndTime, object: item)
-        NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.itemFailed(_:)), name: .AVPlayerItemFailedToPlayToEndTime, object: item)
-        // 每 5 秒记一次看到哪了；快播完（剩不到 10 秒）就不记了，播完直接从头
-        let interval = CMTime(seconds: 5, preferredTimescale: 600)
-        context.coordinator.timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { time in
-            let seconds = time.seconds
-            guard seconds.isFinite, seconds > 0, !context.coordinator.didEnd else { return }
-            if let duration = player.currentItem?.duration.seconds, duration.isFinite, seconds > duration - 10 { return }
-            context.coordinator.onPosition?(seconds)
-        }
-        // 播放前再确认一次音频会话：静音键开了也要有声音（App 启动时也设过一次）
-        do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playback, mode: .moviePlayback)
-            try session.setActive(true)
-        } catch { }
-        player.defaultRate = Float(playbackSpeed)
-        player.play()
-        return controller
-    }
-
-    func updateUIViewController(_ uiViewController: AVPlayerViewController, context: Context) {}
-
-    /// 退出播放页时记一下看到哪了（下次接着看）。
-    func dismantleUIViewController(_ uiViewController: AVPlayerViewController, coordinator: Coordinator) {
-        if let player = coordinator.player, !coordinator.didEnd {
-            let seconds = player.currentTime().seconds
-            if seconds.isFinite, seconds > 0 {
-                if let duration = player.currentItem?.duration.seconds, duration.isFinite, seconds > duration - 10 {
-                    // 快播完了就不记了，播完直接从头
-                } else {
-                    coordinator.onPosition?(seconds)
-                }
-            }
-        }
-        if let token = coordinator.timeObserver {
-            coordinator.player?.removeTimeObserver(token)
-            coordinator.timeObserver = nil
-        }
-        coordinator.player?.pause()
-        NotificationCenter.default.removeObserver(coordinator)
-    }
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(onEnded: onEnded, onFailed: onFailed)
-    }
-
-    final class Coordinator: NSObject {
-        let onEnded: () -> Void
-        let onFailed: () -> Void
-        var player: AVPlayer?
-        var timeObserver: Any?
-        var onPosition: ((Double) -> Void)?
-        var didEnd = false
-
-        init(onEnded: @escaping () -> Void, onFailed: @escaping () -> Void) {
-            self.onEnded = onEnded
-            self.onFailed = onFailed
-        }
-
-        @objc func itemDidEnd(_ note: Notification) {
-            didEnd = true
-            onEnded()
-        }
-        @objc func itemFailed(_ note: Notification) { onFailed() }
-    }
 }
 
 // MARK: - 复习页

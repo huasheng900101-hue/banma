@@ -275,6 +275,23 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(parentalLockEnabled, forKey: "banma.parentalLockEnabled") }
     }
 
+    /// 今日任务里出现哪些科（设置里自己开关）。
+    @Published var todayEnglish: Bool {
+        didSet { UserDefaults.standard.set(todayEnglish, forKey: "banma.todayEnglish") }
+    }
+    @Published var todayReading: Bool {
+        didSet { UserDefaults.standard.set(todayReading, forKey: "banma.todayReading") }
+    }
+    @Published var todayThinking: Bool {
+        didSet { UserDefaults.standard.set(todayThinking, forKey: "banma.todayThinking") }
+    }
+    @Published var todayEncyclopedia: Bool {
+        didSet { UserDefaults.standard.set(todayEncyclopedia, forKey: "banma.todayEncyclopedia") }
+    }
+    @Published var todayPanda: Bool {
+        didSet { UserDefaults.standard.set(todayPanda, forKey: "banma.todayPanda") }
+    }
+
     init() {
         baiduRoot = UserDefaults.standard.string(forKey: "banma.baiduRoot") ?? "/斑马全套"
         baiduUsername = UserDefaults.standard.string(forKey: "banma.baiduUsername")
@@ -291,5 +308,10 @@ final class AppSettings: ObservableObject {
         reminderMinute = UserDefaults.standard.integer(forKey: "banma.reminderMinute")
         if !(0...59).contains(reminderMinute) { reminderMinute = 0 }
         parentalLockEnabled = UserDefaults.standard.bool(forKey: "banma.parentalLockEnabled")
+        todayEnglish = UserDefaults.standard.object(forKey: "banma.todayEnglish") as? Bool ?? true
+        todayReading = UserDefaults.standard.object(forKey: "banma.todayReading") as? Bool ?? true
+        todayThinking = UserDefaults.standard.object(forKey: "banma.todayThinking") as? Bool ?? true
+        todayEncyclopedia = UserDefaults.standard.object(forKey: "banma.todayEncyclopedia") as? Bool ?? true
+        todayPanda = UserDefaults.standard.object(forKey: "banma.todayPanda") as? Bool ?? true
     }
 }
