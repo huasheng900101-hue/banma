@@ -212,10 +212,17 @@ struct LessonPlayerView: View {
     @State private var loadState: VideoLoadState = .loading
     @State private var resolvedFolder: String?
     @State private var isLandscape = false
+    /// 播放器控制栏现在是不是亮着：iPad 顶栏跟着它一起藏、一起回来。
+    @State private var arePlayerControlsVisible = true
+    /// iPhone 上是不是已经自动进过一次全屏：只自动进一次，用户自己退出后不再强行进。
+    @State private var hasAutoEnteredFullscreen = false
+
+    /// 是不是 iPad：iPad 的播放页是沉浸式全屏；iPhone 一点开课就自动进横屏全屏盖层。
+    private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
     enum Stage { case watching, reviewing, done }
 
-    enum VideoLoadState {
+    enum VideoLoadState: Equatable {
         case loading
         case ready(URL)
         case failed(String)
@@ -241,12 +248,20 @@ struct LessonPlayerView: View {
                     Button("退出") { dismiss() }
                 }
             }
+            // iPad 看视频时不要导航栏那条白条，顶栏自己画、跟着控制栏一起藏；
+            // 状态栏也跟着控制栏一起藏，点一下视频就都回来。
+            .toolbar(isPad && stage == .watching ? .hidden : .visible, for: .navigationBar)
+            .statusBar(hidden: isPad && stage == .watching && !arePlayerControlsVisible)
         }
     }
 
     private var watchingView: some View {
-        VStack(spacing: 0) {
-            Group {
+        ZStack(alignment: .top) {
+            if isPad {
+                Color.black.ignoresSafeArea()
+            }
+            VStack(spacing: 0) {
+                Group {
                 switch loadState {
                 case .loading:
                     VStack(spacing: 16) {
@@ -276,35 +291,42 @@ struct LessonPlayerView: View {
                     .padding()
                 }
             }
-            VStack(spacing: 12) {
-                Button("看完了，去复习") {
-                    stage = .reviewing
-                }
-                .font(.headline)
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 14)
-                .banmaGlass(tint: target.accentColor, interactive: true, cornerRadius: 16)
-            }
-            .padding()
-            .background(Color(.systemBackground))
         }
+            if isPad {
+                topBarOverlay
+            }
+        }
+        .ifPad { $0.ignoresSafeArea().preferredColorScheme(.dark) }
         .onAppear { loadVideo() }
+        // iPhone 上一点开课就直接进横屏全屏：视频一取到就自动打开盖层，不用再点全屏按钮。
+        // 只自动进一次，用户自己退出全屏后不再强行进（点控制栏的全屏按钮还能再进）。
+        .onChange(of: loadState) { _, newValue in
+            if case .ready = newValue, !isPad, !hasAutoEnteredFullscreen {
+                hasAutoEnteredFullscreen = true
+                isLandscape = true
+            }
+        }
         .onDisappear { if isLandscape { setLandscape(false) } }
         // 全屏盖层：iPhone 上把播放器转 90 度盖满整个屏幕，方向锁定时也能横过来，
         // 不靠转手机方向，所以底下那层先空着、进度共用，关掉盖层就地续看。
         // iPad 不转：屏幕够大，直接按当前方向铺满；转了反而会横过来 90 度。
+        // 盖层里也有顶栏（退出 + 课名），透明浮在视频上，跟着控制栏一起藏、一起回来；
+        // iPhone 上顶栏和播放器一起转 90 度，横过来看还是在视频顶上。
         .fullScreenCover(isPresented: $isLandscape) {
             if case .ready(let url) = loadState {
-                ZStack {
+                ZStack(alignment: .top) {
                     Color.black.ignoresSafeArea()
-                    if UIDevice.current.userInterfaceIdiom == .pad {
+                    if isPad {
                         playerView(url: url, isFullscreen: true)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        topBarOverlay
                     } else {
-                        playerView(url: url, isFullscreen: true)
-                            .frame(width: UIScreen.main.bounds.height, height: UIScreen.main.bounds.width)
-                            .rotationEffect(.degrees(90))
+                        ZStack(alignment: .top) {
+                            playerView(url: url, isFullscreen: true)
+                            topBarOverlay
+                        }
+                        .frame(width: UIScreen.main.bounds.height, height: UIScreen.main.bounds.width)
+                        .rotationEffect(.degrees(90))
                     }
                 }
                 .ignoresSafeArea()
@@ -333,7 +355,33 @@ struct LessonPlayerView: View {
             progress.savePosition(target.id, seconds)
         }, onFullscreen: {
             isLandscape = !isFullscreen
+        }, onControlsVisibilityChanged: { visible in
+            arePlayerControlsVisible = visible
         })
+    }
+
+    /// iPad 沉浸式播放的顶栏：透明浮在视频上，退出 + 课名；跟控制栏一起自动藏、点一下一起回来。
+    /// 没有底色（文字带阴影才看得清），空白处点得穿，点在视频上还是能呼出控制栏。
+    private var topBarOverlay: some View {
+        ZStack {
+            HStack {
+                Button("退出") { dismiss() }
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.7), radius: 4)
+                Spacer()
+            }
+            Text(target.title)
+                .font(.headline)
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.7), radius: 4)
+                .allowsHitTesting(false)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 30)
+        .padding(.bottom, 16)
+        .opacity(arePlayerControlsVisible ? 1 : 0)
+        .animation(.easeInOut(duration: 0.25), value: arePlayerControlsVisible)
     }
 
     /// 全屏开关：只改状态；iPhone 上全屏画面是另外一层盖上去、转了 90 度的播放器，

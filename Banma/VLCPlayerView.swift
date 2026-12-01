@@ -14,6 +14,8 @@ struct VLCPlayerView: UIViewControllerRepresentable {
     let onFailed: () -> Void
     let onPosition: (Double) -> Void
     let onFullscreen: () -> Void
+    /// 控制栏显隐变化时告诉外面一声，iPad 顶栏跟着一起藏/一起回来。
+    let onControlsVisibilityChanged: ((Bool) -> Void)? = nil
 
     func makeUIViewController(context: Context) -> VLCPlayerViewController {
         let vc = VLCPlayerViewController()
@@ -27,6 +29,7 @@ struct VLCPlayerView: UIViewControllerRepresentable {
         vc.onFailed = onFailed
         vc.onPosition = onPosition
         vc.onFullscreen = onFullscreen
+        vc.onControlsVisibilityChanged = onControlsVisibilityChanged
         return vc
     }
 
@@ -35,6 +38,7 @@ struct VLCPlayerView: UIViewControllerRepresentable {
         uiViewController.pauseOnBackground = pauseOnBackground
         uiViewController.autoHideControls = autoHideControls
         uiViewController.onFullscreen = onFullscreen
+        uiViewController.onControlsVisibilityChanged = onControlsVisibilityChanged
         uiViewController.applyVolume()
     }
 
@@ -58,6 +62,7 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate, U
     var onFailed: (() -> Void)?
     var onPosition: ((Double) -> Void)?
     var onFullscreen: (() -> Void)?
+    var onControlsVisibilityChanged: ((Bool) -> Void)?
 
     private var player: VLCMediaPlayer?
     private var videoView: UIView!
@@ -68,7 +73,8 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate, U
     private var durationLabel: UILabel!
     private var fullscreenButton: UIButton!
     private var positionTimer: Timer?
-    private var controlsHideTimer: Timer?
+    /// 控制栏上次亮出来的时间，tick 每半秒看一眼：播着、超过 3 秒没动就收起来。
+    private var controlsShownAt = Date()
     private var didEnd = false
     private var didSeekToStart = false
     private var isScrubbing = false
@@ -96,7 +102,8 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate, U
         }
         NotificationCenter.default.addObserver(self, selector: #selector(appDidEnterBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(appWillEnterForeground), name: UIApplication.willEnterForegroundNotification, object: nil)
-        scheduleControlsHide()
+        controlsShownAt = Date()
+        onControlsVisibilityChanged?(true)
     }
 
     /// 把音量设置写进播放器（音量在 player.audio 上，0–200，100 是正常，默认 150）。
@@ -230,39 +237,27 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate, U
     private func showControls() {
         guard !isCleaningUp else { return }
         isControlsVisible = true
-        controlsHideTimer?.invalidate()
         controlsView.isHidden = false
         UIView.animate(withDuration: 0.25) {
             self.controlsView.alpha = 1
         }
-        scheduleControlsHide()
+        controlsShownAt = Date()
+        onControlsVisibilityChanged?(true)
     }
 
     private func hideControls() {
         guard !isCleaningUp else { return }
         isControlsVisible = false
-        controlsHideTimer?.invalidate()
         UIView.animate(withDuration: 0.25, animations: {
             self.controlsView.alpha = 0
         }) { _ in
             self.controlsView.isHidden = true
         }
+        onControlsVisibilityChanged?(false)
     }
 
     private func toggleControls() {
         if isControlsVisible { hideControls() } else { showControls() }
-    }
-
-    /// 播放中 3 秒没动静就自动收起控制栏；暂停时一直留着。
-    private func scheduleControlsHide() {
-        controlsHideTimer?.invalidate()
-        guard autoHideControls, !isCleaningUp else { return }
-        controlsHideTimer = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: false) { [weak self] _ in
-            guard let self = self, !self.isCleaningUp else { return }
-            if self.player?.isPlaying == true {
-                self.hideControls()
-            }
-        }
     }
 
     // MARK: - 切后台 / 切回来
@@ -295,7 +290,7 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate, U
             player.play()
         }
         playButton.setImage(UIImage(systemName: player.isPlaying ? "pause.fill" : "play.fill"), for: .normal)
-        if player.isPlaying { scheduleControlsHide() }
+        if player.isPlaying { controlsShownAt = Date() }
     }
 
     @objc private func sliderTouchDown() {
@@ -344,6 +339,13 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate, U
         }
         playButton.setImage(UIImage(systemName: player.isPlaying ? "pause.fill" : "play.fill"), for: .normal)
 
+        // 控制栏自动收起：播着、亮出来超过 3 秒没动就收起来；暂停时一直留着。
+        // 用 tick（每 0.5 秒）来算，不用一次性的 Timer——那个会被播状态变化反复重置，iPad 上一直收不起来。
+        if isControlsVisible, autoHideControls, player.isPlaying,
+           Date().timeIntervalSince(controlsShownAt) >= 3 {
+            hideControls()
+        }
+
         if current.isFinite, current > 0, !didEnd {
             if total.isFinite, total > 0, current > total - 10 {
                 // 快播完了就不记了，播完直接从头
@@ -363,7 +365,7 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate, U
         guard !isCleaningUp else { return }
         switch newState {
         case .playing:
-            scheduleControlsHide()
+            controlsShownAt = Date()
         case .stopping:
             if !didEnd {
                 didEnd = true
@@ -380,8 +382,6 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate, U
         isCleaningUp = true
         positionTimer?.invalidate()
         positionTimer = nil
-        controlsHideTimer?.invalidate()
-        controlsHideTimer = nil
         NotificationCenter.default.removeObserver(self)
         player?.stop()
         player?.delegate = nil

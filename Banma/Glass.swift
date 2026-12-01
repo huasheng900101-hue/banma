@@ -23,6 +23,16 @@ extension View {
             self.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: cornerRadius))
         }
     }
+
+    /// 只在 iPad 上才加的修饰：iPhone 上原样返回，iPad 的播放页用它铺全屏。
+    @ViewBuilder
+    func ifPad(_ transform: (Self) -> some View) -> some View {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            transform(self)
+        } else {
+            self
+        }
+    }
 }
 
 /// 暖色背景：给毛玻璃一个透的东西看（淡淡的奶油 + 蜜桃渐变 + 两团柔光）。
