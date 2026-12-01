@@ -723,6 +723,10 @@ struct ProfileView: View {
         progress.completed.filter { $0.hasPrefix("baike-") }.count
     }
 
+    private var pandaCompletedCount: Int {
+        progress.completed.filter { $0.hasPrefix("panda-") }.count
+    }
+
     private var starsSection: some View {
         Section("我的星星") {
             HStack {
@@ -744,6 +748,12 @@ struct ProfileView: View {
                 Text("百科")
                 Spacer()
                 Text("已看 \(encyclopediaCompletedCount) 集")
+                    .foregroundStyle(.secondary)
+            }
+            HStack {
+                Text("熊猫博士")
+                Spacer()
+                Text("已看 \(pandaCompletedCount) 集")
                     .foregroundStyle(.secondary)
             }
         }
