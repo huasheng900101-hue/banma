@@ -99,9 +99,9 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
         scheduleControlsHide()
     }
 
-    /// 把音量设置写进播放器（VLC 音量 0–200，100 是正常，默认 150）。
+    /// 把音量设置写进播放器（音量在 player.audio 上，0–200，100 是正常，默认 150）。
     func applyVolume() {
-        player?.volume = Int32(volume * 100)
+        player?.audio?.volume = Int32(volume * 100)
     }
 
     private func setupViews() {
