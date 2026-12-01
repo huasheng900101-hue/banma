@@ -157,7 +157,7 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
 
     @objc private func sliderChanged() {
         guard let player = player else { return }
-        player.position = seekSlider.value
+        player.position = Double(seekSlider.value)
         let total = Double(player.media?.length.intValue ?? 0) / 1000.0
         if total > 0 {
             currentLabel.text = formatTime(Double(seekSlider.value) * total)
@@ -203,7 +203,7 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
     @objc func mediaPlayerStateChanged(_ aNotification: Notification) {
         guard let player = player, !isCleaningUp else { return }
         switch player.state {
-        case .ended:
+        case .stopping:
             if !didEnd {
                 didEnd = true
                 onEnded?()
