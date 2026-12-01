@@ -260,6 +260,9 @@ struct LessonPlayerView: View {
                     VLCPlayerView(url: url,
                                   playbackSpeed: settings.playbackSpeed,
                                   startPosition: progress.position(for: target.id) ?? 0,
+                                  volume: settings.playbackVolume,
+                                  pauseOnBackground: settings.pauseOnBackground,
+                                  autoHideControls: settings.autoHideControls,
                                   onEnded: {
                         // 播完了，位置清掉，下次从头看
                         progress.clearPosition(target.id)
@@ -268,6 +271,8 @@ struct LessonPlayerView: View {
                         loadState = .failed("这个视频播不起来，点重试再试一次。")
                     }, onPosition: { seconds in
                         progress.savePosition(target.id, seconds)
+                    }, onFullscreen: {
+                        setLandscape(!isLandscape)
                     })
                 case .failed(let message):
                     VStack(spacing: 16) {

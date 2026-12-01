@@ -7,22 +7,36 @@ struct VLCPlayerView: UIViewControllerRepresentable {
     let url: URL
     let playbackSpeed: Double
     let startPosition: Double
+    let volume: Double
+    let pauseOnBackground: Bool
+    let autoHideControls: Bool
     let onEnded: () -> Void
     let onFailed: () -> Void
     let onPosition: (Double) -> Void
+    let onFullscreen: () -> Void
 
     func makeUIViewController(context: Context) -> VLCPlayerViewController {
         let vc = VLCPlayerViewController()
         vc.url = url
         vc.playbackSpeed = playbackSpeed
         vc.startPosition = startPosition
+        vc.volume = volume
+        vc.pauseOnBackground = pauseOnBackground
+        vc.autoHideControls = autoHideControls
         vc.onEnded = onEnded
         vc.onFailed = onFailed
         vc.onPosition = onPosition
+        vc.onFullscreen = onFullscreen
         return vc
     }
 
-    func updateUIViewController(_ uiViewController: VLCPlayerViewController, context: Context) {}
+    func updateUIViewController(_ uiViewController: VLCPlayerViewController, context: Context) {
+        uiViewController.volume = volume
+        uiViewController.pauseOnBackground = pauseOnBackground
+        uiViewController.autoHideControls = autoHideControls
+        uiViewController.onFullscreen = onFullscreen
+        uiViewController.applyVolume()
+    }
 
     func dismantleUIViewController(_ uiViewController: VLCPlayerViewController, coordinator: Coordinator) {
         uiViewController.cleanup()
@@ -37,36 +51,57 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
     var url: URL!
     var playbackSpeed: Double = 1
     var startPosition: Double = 0
+    var volume: Double = 1.5
+    var pauseOnBackground: Bool = true
+    var autoHideControls: Bool = true
     var onEnded: (() -> Void)?
     var onFailed: (() -> Void)?
     var onPosition: ((Double) -> Void)?
+    var onFullscreen: (() -> Void)?
 
     private var player: VLCMediaPlayer?
     private var videoView: UIView!
+    private var controlsView: UIView!
     private var playButton: UIButton!
     private var seekSlider: UISlider!
     private var currentLabel: UILabel!
     private var durationLabel: UILabel!
+    private var fullscreenButton: UIButton!
     private var positionTimer: Timer?
+    private var controlsHideTimer: Timer?
     private var didEnd = false
     private var didSeekToStart = false
     private var isScrubbing = false
     private var isCleaningUp = false
+    private var isControlsVisible = true
+    private var displayedSecond = -1
+    private var displayedTotal = -1
+    private var wasPlayingBeforeBackground = false
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
         setupViews()
+        setupGestures()
         let mediaPlayer = VLCMediaPlayer()
         mediaPlayer.delegate = self
         mediaPlayer.drawable = videoView
         mediaPlayer.media = VLCMedia(url: url)
         player = mediaPlayer
+        applyVolume()
         mediaPlayer.play()
         mediaPlayer.rate = Float(playbackSpeed)
         positionTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             self?.tick()
         }
+        NotificationCenter.default.addObserver(self, selector: #selector(appDidEnterBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(appWillEnterForeground), name: UIApplication.willEnterForegroundNotification, object: nil)
+        scheduleControlsHide()
+    }
+
+    /// 把音量设置写进播放器（VLC 音量 0–200，100 是正常，默认 150）。
+    func applyVolume() {
+        player?.volume = Int32(volume * 100)
     }
 
     private func setupViews() {
@@ -81,7 +116,7 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
             videoView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
         ])
 
-        let controlsView = UIView()
+        controlsView = UIView()
         controlsView.translatesAutoresizingMaskIntoConstraints = false
         controlsView.backgroundColor = UIColor.black.withAlphaComponent(0.55)
         view.addSubview(controlsView)
@@ -124,6 +159,13 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
         durationLabel.font = .systemFont(ofSize: 13)
         controlsView.addSubview(durationLabel)
 
+        fullscreenButton = UIButton(type: .system)
+        fullscreenButton.translatesAutoresizingMaskIntoConstraints = false
+        fullscreenButton.setImage(UIImage(systemName: "arrow.up.left.and.arrow.down.right"), for: .normal)
+        fullscreenButton.tintColor = .white
+        fullscreenButton.addTarget(self, action: #selector(fullscreenTapped), for: .touchUpInside)
+        controlsView.addSubview(fullscreenButton)
+
         NSLayoutConstraint.activate([
             playButton.leadingAnchor.constraint(equalTo: controlsView.leadingAnchor, constant: 12),
             playButton.centerYAnchor.constraint(equalTo: controlsView.centerYAnchor),
@@ -135,10 +177,101 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
             seekSlider.leadingAnchor.constraint(equalTo: currentLabel.trailingAnchor, constant: 8),
             seekSlider.centerYAnchor.constraint(equalTo: controlsView.centerYAnchor),
             durationLabel.leadingAnchor.constraint(equalTo: seekSlider.trailingAnchor, constant: 8),
-            durationLabel.trailingAnchor.constraint(equalTo: controlsView.trailingAnchor, constant: -12),
             durationLabel.centerYAnchor.constraint(equalTo: controlsView.centerYAnchor),
             durationLabel.widthAnchor.constraint(equalToConstant: 44),
+            fullscreenButton.leadingAnchor.constraint(equalTo: durationLabel.trailingAnchor, constant: 8),
+            fullscreenButton.trailingAnchor.constraint(equalTo: controlsView.trailingAnchor, constant: -12),
+            fullscreenButton.centerYAnchor.constraint(equalTo: controlsView.centerYAnchor),
+            fullscreenButton.widthAnchor.constraint(equalToConstant: 32),
+            fullscreenButton.heightAnchor.constraint(equalToConstant: 32),
         ])
+    }
+
+    /// 点按手势：单击出控制栏，双击暂停/继续（单击要等双击失败才触发，不会误触）。
+    private func setupGestures() {
+        let singleTap = UITapGestureRecognizer(target: self, action: #selector(handleSingleTap))
+        singleTap.numberOfTapsRequired = 1
+        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(handleDoubleTap))
+        doubleTap.numberOfTapsRequired = 2
+        singleTap.require(toFail: doubleTap)
+        videoView.addGestureRecognizer(singleTap)
+        videoView.addGestureRecognizer(doubleTap)
+        videoView.isUserInteractionEnabled = true
+    }
+
+    @objc private func handleSingleTap() {
+        toggleControls()
+    }
+
+    @objc private func handleDoubleTap() {
+        togglePlay()
+        showControls()
+    }
+
+    @objc private func fullscreenTapped() {
+        onFullscreen?()
+    }
+
+    // MARK: - 控制栏显隐
+
+    private func showControls() {
+        guard !isCleaningUp else { return }
+        isControlsVisible = true
+        controlsHideTimer?.invalidate()
+        controlsView.isHidden = false
+        UIView.animate(withDuration: 0.25) {
+            self.controlsView.alpha = 1
+        }
+        scheduleControlsHide()
+    }
+
+    private func hideControls() {
+        guard !isCleaningUp else { return }
+        isControlsVisible = false
+        controlsHideTimer?.invalidate()
+        UIView.animate(withDuration: 0.25, animations: {
+            self.controlsView.alpha = 0
+        }) { _ in
+            self.controlsView.isHidden = true
+        }
+    }
+
+    private func toggleControls() {
+        if isControlsVisible { hideControls() } else { showControls() }
+    }
+
+    /// 播放中 3 秒没动静就自动收起控制栏；暂停时一直留着。
+    private func scheduleControlsHide() {
+        controlsHideTimer?.invalidate()
+        guard autoHideControls, !isCleaningUp else { return }
+        controlsHideTimer = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: false) { [weak self] _ in
+            guard let self = self, !self.isCleaningUp else { return }
+            if self.player?.isPlaying == true {
+                self.hideControls()
+            }
+        }
+    }
+
+    // MARK: - 切后台 / 切回来
+
+    @objc private func appDidEnterBackground() {
+        guard !isCleaningUp, let player = player else { return }
+        wasPlayingBeforeBackground = player.isPlaying
+        if pauseOnBackground, player.isPlaying {
+            player.pause()
+            playButton.setImage(UIImage(systemName: "play.fill"), for: .normal)
+        }
+    }
+
+    @objc private func appWillEnterForeground() {
+        guard !isCleaningUp, let player = player else { return }
+        // 重新挂上画面，切回来不再黑屏
+        player.drawable = videoView
+        if wasPlayingBeforeBackground, !pauseOnBackground, !player.isPlaying {
+            player.play()
+        }
+        // 切回来先把控制栏亮出来，省得对着黑屏找按钮
+        showControls()
     }
 
     @objc private func togglePlay() {
@@ -149,6 +282,7 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
             player.play()
         }
         playButton.setImage(UIImage(systemName: player.isPlaying ? "pause.fill" : "play.fill"), for: .normal)
+        if player.isPlaying { scheduleControlsHide() }
     }
 
     @objc private func sliderTouchDown() {
@@ -160,7 +294,9 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
         player.position = Double(seekSlider.value)
         let total = Double(player.media?.length.intValue ?? 0) / 1000.0
         if total > 0 {
-            currentLabel.text = formatTime(Double(seekSlider.value) * total)
+            let seconds = Double(seekSlider.value) * total
+            currentLabel.text = formatTime(seconds)
+            displayedSecond = Int(seconds)
         }
     }
 
@@ -178,10 +314,20 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
             didSeekToStart = true
         }
 
-        currentLabel.text = formatTime(current)
-        durationLabel.text = formatTime(total)
-        if !isScrubbing, total > 0 {
-            seekSlider.value = Float(current / total)
+        // 时间只往前走：VLC 报的时间会在秒边界附近来回跳，直接取整显示会抖动。
+        // 只有比上次显示的大、或者差得远（换了视频/拖了很远），才刷新。
+        let currentSecond = Int(current)
+        if currentSecond > displayedSecond || abs(currentSecond - displayedSecond) > 5 {
+            displayedSecond = currentSecond
+            currentLabel.text = formatTime(current)
+            if !isScrubbing, total > 0 {
+                seekSlider.value = Float(current / total)
+            }
+        }
+        let totalSecond = Int(total)
+        if totalSecond != displayedTotal {
+            displayedTotal = totalSecond
+            durationLabel.text = formatTime(total)
         }
         playButton.setImage(UIImage(systemName: player.isPlaying ? "pause.fill" : "play.fill"), for: .normal)
 
@@ -203,6 +349,8 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
     func mediaPlayerStateChanged(_ newState: VLCMediaPlayerState) {
         guard !isCleaningUp else { return }
         switch newState {
+        case .playing:
+            scheduleControlsHide()
         case .stopping:
             if !didEnd {
                 didEnd = true
@@ -219,6 +367,9 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
         isCleaningUp = true
         positionTimer?.invalidate()
         positionTimer = nil
+        controlsHideTimer?.invalidate()
+        controlsHideTimer = nil
+        NotificationCenter.default.removeObserver(self)
         player?.stop()
         player?.delegate = nil
         player = nil

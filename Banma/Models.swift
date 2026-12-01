@@ -325,6 +325,21 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(playbackSpeed, forKey: "banma.playbackSpeed") }
     }
 
+    /// 播放音量（0–2，1 = 100%；默认 1.5，因为之前声音太小）。
+    @Published var playbackVolume: Double {
+        didSet { UserDefaults.standard.set(playbackVolume, forKey: "banma.playbackVolume") }
+    }
+
+    /// 切到别的 app 时暂停视频（默认开）。
+    @Published var pauseOnBackground: Bool {
+        didSet { UserDefaults.standard.set(pauseOnBackground, forKey: "banma.pauseOnBackground") }
+    }
+
+    /// 播放时控制栏不用了自动收起来（默认开）。
+    @Published var autoHideControls: Bool {
+        didSet { UserDefaults.standard.set(autoHideControls, forKey: "banma.autoHideControls") }
+    }
+
     /// 每天学习提醒。
     @Published var reminderEnabled: Bool {
         didSet { UserDefaults.standard.set(reminderEnabled, forKey: "banma.reminderEnabled") }
@@ -360,6 +375,12 @@ final class AppSettings: ObservableObject {
         lessonsPanda = pandaLessons
         let savedSpeed = UserDefaults.standard.double(forKey: "banma.playbackSpeed")
         playbackSpeed = [0.75, 1.0, 1.25, 1.5].contains(savedSpeed) ? savedSpeed : 1.0
+        let savedVolume = UserDefaults.standard.object(forKey: "banma.playbackVolume") as? Double
+        playbackVolume = (savedVolume != nil && (0...2).contains(savedVolume!)) ? savedVolume! : 1.5
+        let savedPause = UserDefaults.standard.object(forKey: "banma.pauseOnBackground") as? Bool
+        pauseOnBackground = savedPause ?? true
+        let savedAutoHide = UserDefaults.standard.object(forKey: "banma.autoHideControls") as? Bool
+        autoHideControls = savedAutoHide ?? true
         reminderEnabled = UserDefaults.standard.bool(forKey: "banma.reminderEnabled")
         let savedHour = UserDefaults.standard.integer(forKey: "banma.reminderHour")
         reminderHour = (0...23).contains(savedHour) ? savedHour : 16
