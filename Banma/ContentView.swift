@@ -102,7 +102,8 @@ struct HomeView: View {
                             Text("今日任务")
                                 .font(.system(size: 20, weight: .bold, design: .rounded))
                             Spacer()
-                            Text("完成 \(todayDone)/\(todayTasks.count)")
+                            let todayProgressText: String = "完成 \(todayDone)/\(todayTasks.count)"
+                            Text(todayProgressText)
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
@@ -219,7 +220,8 @@ struct SubjectCard: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             if subject != .encyclopedia {
-                Text("已学 \(progress.completedCount(for: subject)) 节")
+                let learnedCount: Int = progress.completedCount(for: subject)
+                Text("已学 \(learnedCount) 节")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -280,7 +282,8 @@ struct WeekCell: View {
         VStack(spacing: 4) {
             Text("第\(week)周")
                 .font(.headline)
-            Text("\(progress.completedInWeek(subject: subject, level: level, week: week))/5")
+            let weekDone: Int = progress.completedInWeek(subject: subject, level: level, week: week)
+            Text("\(weekDone)/5")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             HStack(spacing: 3) {
@@ -502,7 +505,9 @@ struct PandaView: View {
                                     Text(Catalog.pandaShortName(topic.name))
                                         .font(.headline)
                                         .foregroundStyle(.primary)
-                                    Text("\(topic.indices.count) 集 · 已看 \(progress.completedInPandaTopic(topic.name))")
+                                    let doneCount: Int = progress.completedInPandaTopic(topic.name)
+                                    let topicText: String = "\(topic.indices.count) 集 · 已看 \(doneCount)"
+                                    Text(topicText)
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -697,6 +702,10 @@ struct ProfileView: View {
         ReleaseNotes.currentItems.map { item in "· " + item }
     }
 
+    private var encyclopediaCompletedCount: Int {
+        progress.completed.filter { $0.hasPrefix("baike-") }.count
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -711,14 +720,15 @@ struct ProfileView: View {
                         HStack {
                             Text(subject.rawValue)
                             Spacer()
-                            Text("已学 \(progress.completedCount(for: subject)) / 960 节")
+                            let learnedCount: Int = progress.completedCount(for: subject)
+                            Text("已学 \(learnedCount) / 960 节")
                                 .foregroundStyle(.secondary)
                         }
                     }
                     HStack {
                         Text("百科")
                         Spacer()
-                        Text("已看 \(progress.completed.filter { $0.hasPrefix("baike-") }.count) 集")
+                        Text("已看 \(encyclopediaCompletedCount) 集")
                             .foregroundStyle(.secondary)
                     }
                 }
