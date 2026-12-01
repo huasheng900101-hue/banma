@@ -47,7 +47,7 @@ struct VLCPlayerView: UIViewControllerRepresentable {
     final class Coordinator {}
 }
 
-final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
+final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate, UIGestureRecognizerDelegate {
     var url: URL!
     var playbackSpeed: Double = 1
     var startPosition: Double = 0
@@ -108,6 +108,9 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
         videoView = UIView()
         videoView.translatesAutoresizingMaskIntoConstraints = false
         videoView.backgroundColor = .black
+        // 画布不接手势：VLC 官方例子就是这么做的（画布关掉触摸、手势挂在整个界面上），
+        // 不然点按会被视频画面吃掉，单击就呼不出控制栏。
+        videoView.isUserInteractionEnabled = false
         view.addSubview(videoView)
         NSLayoutConstraint.activate([
             videoView.topAnchor.constraint(equalTo: view.topAnchor),
@@ -187,16 +190,26 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
         ])
     }
 
-    /// 点按手势：单击出控制栏，双击暂停/继续（单击要等双击失败才触发，不会误触）。
+    /// 点按手势：单击马上出控制栏，双击暂停/继续。
+    /// 手势挂在整个界面上（VLC 官方例子就是这么挂的），画布本身不接手势；
+    /// 单击不等双击失败，不然点一下要等半天、用户会再点一下变成双击暂停。
     private func setupGestures() {
         let singleTap = UITapGestureRecognizer(target: self, action: #selector(handleSingleTap))
         singleTap.numberOfTapsRequired = 1
+        singleTap.cancelsTouchesInView = false
+        singleTap.delegate = self
         let doubleTap = UITapGestureRecognizer(target: self, action: #selector(handleDoubleTap))
         doubleTap.numberOfTapsRequired = 2
-        singleTap.require(toFail: doubleTap)
-        videoView.addGestureRecognizer(singleTap)
-        videoView.addGestureRecognizer(doubleTap)
-        videoView.isUserInteractionEnabled = true
+        doubleTap.cancelsTouchesInView = false
+        doubleTap.delegate = self
+        view.addGestureRecognizer(singleTap)
+        view.addGestureRecognizer(doubleTap)
+    }
+
+    /// 点在控制栏上（按钮、进度条）时，手势不接，让按钮自己处理。
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard let touchedView = touch.view else { return true }
+        return !(touchedView == controlsView || touchedView.isDescendant(of: controlsView))
     }
 
     @objc private func handleSingleTap() {

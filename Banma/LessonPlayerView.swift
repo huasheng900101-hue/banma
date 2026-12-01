@@ -257,23 +257,12 @@ struct LessonPlayerView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 case .ready(let url):
-                    VLCPlayerView(url: url,
-                                  playbackSpeed: settings.playbackSpeed,
-                                  startPosition: progress.position(for: target.id) ?? 0,
-                                  volume: settings.playbackVolume,
-                                  pauseOnBackground: settings.pauseOnBackground,
-                                  autoHideControls: settings.autoHideControls,
-                                  onEnded: {
-                        // 播完了，位置清掉，下次从头看
-                        progress.clearPosition(target.id)
-                        stage = .reviewing
-                    }, onFailed: {
-                        loadState = .failed("这个视频播不起来，点重试再试一次。")
-                    }, onPosition: { seconds in
-                        progress.savePosition(target.id, seconds)
-                    }, onFullscreen: {
-                        setLandscape(!isLandscape)
-                    })
+                    if !isLandscape {
+                        playerView(url: url, isFullscreen: false)
+                    } else {
+                        // 全屏时底下这层先空着，真正的播放器在盖层里（共用同一个 url 和进度）
+                        Color.black
+                    }
                 case .failed(let message):
                     VStack(spacing: 16) {
                         Text(message)
@@ -316,14 +305,50 @@ struct LessonPlayerView: View {
         }
         .onAppear { loadVideo() }
         .onDisappear { if isLandscape { setLandscape(false) } }
+        // 全屏盖层：把播放器转 90 度盖满整个屏幕。方向锁定时也能横过来，
+        // 不靠转手机方向，所以底下那层先空着、进度共用，关掉盖层就地续看。
+        .fullScreenCover(isPresented: $isLandscape) {
+            if case .ready(let url) = loadState {
+                ZStack {
+                    Color.black.ignoresSafeArea()
+                    playerView(url: url, isFullscreen: true)
+                        .frame(width: UIScreen.main.bounds.height, height: UIScreen.main.bounds.width)
+                        .rotationEffect(.degrees(90))
+                }
+                .ignoresSafeArea()
+            }
+        }
     }
 
-    /// 横屏/竖屏切换（手机和 iPad 都能用）：转整个界面，退出播放页时自动回竖屏。
+    /// 造一个播放器：行内的和全屏盖层里的共用这一份。
+    /// isFullscreen=true 的那个，点全屏按钮是退出全屏；播完/播失败时也先把盖层收掉。
+    private func playerView(url: URL, isFullscreen: Bool) -> some View {
+        VLCPlayerView(url: url,
+                      playbackSpeed: settings.playbackSpeed,
+                      startPosition: progress.position(for: target.id) ?? 0,
+                      volume: settings.playbackVolume,
+                      pauseOnBackground: settings.pauseOnBackground,
+                      autoHideControls: settings.autoHideControls,
+                      onEnded: {
+            // 播完了，位置清掉，下次从头看
+            progress.clearPosition(target.id)
+            if isFullscreen { isLandscape = false }
+            stage = .reviewing
+        }, onFailed: {
+            if isFullscreen { isLandscape = false }
+            loadState = .failed("这个视频播不起来，点重试再试一次。")
+        }, onPosition: { seconds in
+            progress.savePosition(target.id, seconds)
+        }, onFullscreen: {
+            isLandscape = !isFullscreen
+        })
+    }
+
+    /// 全屏开关：只改状态，全屏画面是另外一层盖上去、转了 90 度的播放器。
+    /// 以前是让手机转方向（UIDevice.setValue + attemptRotation），在开了方向锁定时没反应，
+    /// 所以改成盖一层旋转过的全屏播放器，锁不锁都能横过来。
     private func setLandscape(_ landscape: Bool) {
         isLandscape = landscape
-        let value = landscape ? UIInterfaceOrientation.landscapeRight.rawValue : UIInterfaceOrientation.portrait.rawValue
-        UIDevice.current.setValue(value, forKey: "orientation")
-        UIViewController.attemptRotationToDeviceOrientation()
     }
 
     /// 直接拿视频的直链（先动态找到文件夹，再找文件），用内置播放器播
