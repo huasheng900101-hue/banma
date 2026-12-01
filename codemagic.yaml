@@ -1,0 +1,28 @@
+workflows:
+  ios-unsigned:
+    name: iOS unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+    scripts:
+      - name: Download VLCKit
+        script: |
+          curl -L -o /tmp/VLCKit.zip "https://download.videolan.org/cocoapods/unstable/VLCKit-4.0-20261109-1916.zip"
+          echo "1fec7232f88e706f44d9a015133e08d742166eb2666cb44915c9f570bf339463  /tmp/VLCKit.zip" | shasum -a 256 -c -
+          mkdir -p Vendor
+          unzip -q /tmp/VLCKit.zip "VLCKit.xcframework/*" -d Vendor
+          ls -d Vendor/VLCKit.xcframework
+      - name: Build
+        script: |
+          xcodebuild -project Banma.xcodeproj -target Banma -sdk iphoneos -configuration Release CODE_SIGNING_ALLOWED=NO
+      - name: Package IPA
+        script: |
+          BUILT_DIR=$(xcodebuild -project Banma.xcodeproj -target Banma -sdk iphoneos -configuration Release -showBuildSettings | grep -m1 ' BUILT_PRODUCTS_DIR =' | sed 's/.*= //')
+          APP_PATH="$BUILT_DIR/Banma.app"
+          ls -la "$APP_PATH"
+          mkdir -p Payload
+          cp -r "$APP_PATH" Payload/
+          zip -r Banma-unsigned.ipa Payload
+    artifacts:
+      - Banma-unsigned.ipa
