@@ -14,10 +14,24 @@
 		B2C1E9C756A453EBEE3CC65B = {isa = PBXBuildFile; fileRef = 1C54BB30E5740C2A455F3B7C; };
 		3C142DCF48D31654C4EC152D = {isa = PBXBuildFile; fileRef = E2A51FC29784FB1B8A44E9E2; };
 		638E2BDED7AF208613D83D98 = {isa = PBXBuildFile; fileRef = 57E3EB325DBC91FDC9376428; };
+		8F1F763600A0B9A915872EBE = {isa = PBXBuildFile; fileRef = 3C689F939A97E121ADD049D7; };
 		464D6329D3271E49C8E4C7F2 = {isa = PBXBuildFile; fileRef = 18AC4BCA22B5770FF44F64E3; };
 		0D69BAE0D027BF3FAA75938E = {isa = PBXBuildFile; fileRef = 8F5D7B1D57D02CF59DCF19E5; };
 		0E19E7622670C6138A71DE73 = {isa = PBXBuildFile; fileRef = 6C81EF4F5FD406C72E0BD836; };
 		A896D487829671AE02EE6522 = {isa = PBXBuildFile; fileRef = 5D2AF4004B4E57B889EB7870; };
+		FC0DB0B04E614783E3A90884 = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://code.videolan.org/videolan/VLCKit";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 3.0.0;
+			};
+		};
+		7F57D179D1F34DE66B88FF4F = {
+			isa = XCSwiftPackageProductDependency;
+			package = FC0DB0B04E614783E3A90884;
+			productName = MobileVLCKit;
+		};
 		1D6461717E964E06CF468A6F = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
 		63A680A5107C24E39B7B63D3 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		36998BDE542E17CFDA40C02F = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Catalog.swift; sourceTree = "<group>"; };
@@ -27,6 +41,7 @@
 		1C54BB30E5740C2A455F3B7C = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateChecker.swift; sourceTree = "<group>"; };
 		E2A51FC29784FB1B8A44E9E2 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseNotes.swift; sourceTree = "<group>"; };
 		57E3EB325DBC91FDC9376428 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		3C689F939A97E121ADD049D7 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VLCPlayerView.swift; sourceTree = "<group>"; };
 		18AC4BCA22B5770FF44F64E3 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glass.swift; sourceTree = "<group>"; };
 		8F5D7B1D57D02CF59DCF19E5 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaiduAPI.swift; sourceTree = "<group>"; };
 		6C81EF4F5FD406C72E0BD836 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -65,6 +80,7 @@
 				911711BD208CA397D195DDDC,
 				E2A51FC29784FB1B8A44E9E2,
 				57E3EB325DBC91FDC9376428,
+				3C689F939A97E121ADD049D7,
 			);
 			path = Banma;
 			sourceTree = "<group>";
@@ -90,6 +106,9 @@
 			dependencies = (
 			);
 			name = Banma;
+			packageProductDependencies = (
+				7F57D179D1F34DE66B88FF4F,
+			);
 			productName = Banma;
 			productReference = 87E6FAF2C5C93D5A405ED6CA;
 			productType = "com.apple.product-type.application";
@@ -144,6 +163,7 @@
 				0D69BAE0D027BF3FAA75938E,
 				3C142DCF48D31654C4EC152D,
 				638E2BDED7AF208613D83D98,
+				8F1F763600A0B9A915872EBE,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
