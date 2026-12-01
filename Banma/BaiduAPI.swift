@@ -18,7 +18,7 @@ enum BaiduAPI {
         var errorDescription: String? {
             switch self {
             case .notLoggedIn:
-                return "还没关联百度网盘，先去“我的”里关联。"
+                return "还没关联百度网盘，先去设置里关联百度网盘。"
             case .network(let error):
                 return "网络不太好，点重试再试一次。（\(error.localizedDescription)）"
             case .api(let code):
