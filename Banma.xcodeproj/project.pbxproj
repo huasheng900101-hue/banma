@@ -32,7 +32,6 @@
 			package = FC0DB0B04E614783E3A90884;
 			productName = VLCKit;
 		};
-		F2A1B3C4D5E6F708192A3B4C = {isa = PBXBuildFile; fileRef = 7F57D179D1F34DE66B88FF4F; };
 		1D6461717E964E06CF468A6F = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
 		63A680A5107C24E39B7B63D3 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		36998BDE542E17CFDA40C02F = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Catalog.swift; sourceTree = "<group>"; };
@@ -54,7 +53,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				A896D487829671AE02EE6522,
-				F2A1B3C4D5E6F708192A3B4C,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
