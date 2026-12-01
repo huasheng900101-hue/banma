@@ -21,7 +21,7 @@
 		A896D487829671AE02EE6522 = {isa = PBXBuildFile; fileRef = 5D2AF4004B4E57B889EB7870; };
 		FC0DB0B04E614783E3A90884 = {
 			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://code.videolan.org/videolan/VLCKit";
+			repositoryURL = "https://code.videolan.org/videolan/VLCKit.git";
 			requirement = {
 				kind = branch;
 				branch = "master";
