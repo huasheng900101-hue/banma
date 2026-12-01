@@ -706,92 +706,108 @@ struct ProfileView: View {
         progress.completed.filter { $0.hasPrefix("baike-") }.count
     }
 
+    private var starsSection: some View {
+        Section("我的星星") {
+            HStack {
+                Text("⭐ 小星星")
+                Spacer()
+                Text("\(progress.stars)")
+                    .font(.headline)
+            }
+            ForEach([Subject.english, .reading, .thinking]) { subject in
+                HStack {
+                    Text(subject.rawValue)
+                    Spacer()
+                    let learnedCount: Int = progress.completedCount(for: subject)
+                    Text("已学 \(learnedCount) / 960 节")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            HStack {
+                Text("百科")
+                Spacer()
+                Text("已看 \(encyclopediaCompletedCount) 集")
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var baiduSection: some View {
+        Section("百度网盘") {
+            if let name = settings.baiduUsername {
+                HStack {
+                    Text("已登录")
+                    Spacer()
+                    Text(name)
+                        .foregroundStyle(.secondary)
+                }
+                Button("退出登录", role: .destructive) {
+                    BaiduAPI.logout { settings.baiduUsername = nil }
+                }
+            } else {
+                Button("登录百度网盘") { showLogin = true }
+            }
+            HStack {
+                Text("斑马文件夹")
+                TextField("/斑马全套", text: $rootPath)
+                    .multilineTextAlignment(.trailing)
+                    .autocorrectionDisabled()
+                    .onChange(of: rootPath) { _, newValue in
+                        settings.baiduRoot = newValue.isEmpty ? "/斑马全套" : newValue
+                    }
+            }
+            Text("视频存在你的网盘里，第一次用先登录百度账号；文件夹位置如果不一样，在这里改。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var resetSection: some View {
+        Section {
+            Button("清除学习记录", role: .destructive) { showResetAlert = true }
+        }
+    }
+
+    private var updateNotesSection: some View {
+        Section("更新内容 · 斑马 \(ReleaseNotes.currentVersion)") {
+            ForEach(updateNoteTexts, id: \.self) { text in
+                Text(text)
+                    .font(.subheadline)
+            }
+        }
+    }
+
+    private var aboutSection: some View {
+        Section("关于") {
+            HStack {
+                Text("当前版本")
+                Spacer()
+                Text("斑马 \(UpdateChecker.currentVersion)")
+                    .foregroundStyle(.secondary)
+            }
+            Button {
+                checkForUpdate()
+            } label: {
+                HStack {
+                    Text(checkingUpdate ? "正在检查…" : "检查更新")
+                    Spacer()
+                    if checkingUpdate { ProgressView() }
+                }
+            }
+            .disabled(checkingUpdate)
+        } footer: {
+            Text("给哈哈的学习小帮手")
+        }
+    }
+
     var body: some View {
         NavigationStack {
             List {
-                Section("我的星星") {
-                    HStack {
-                        Text("⭐ 小星星")
-                        Spacer()
-                        Text("\(progress.stars)")
-                            .font(.headline)
-                    }
-                    ForEach([Subject.english, .reading, .thinking]) { subject in
-                        HStack {
-                            Text(subject.rawValue)
-                            Spacer()
-                            let learnedCount: Int = progress.completedCount(for: subject)
-                            Text("已学 \(learnedCount) / 960 节")
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    HStack {
-                        Text("百科")
-                        Spacer()
-                        Text("已看 \(encyclopediaCompletedCount) 集")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                Section("百度网盘") {
-                    if let name = settings.baiduUsername {
-                        HStack {
-                            Text("已登录")
-                            Spacer()
-                            Text(name)
-                                .foregroundStyle(.secondary)
-                        }
-                        Button("退出登录", role: .destructive) {
-                            BaiduAPI.logout { settings.baiduUsername = nil }
-                        }
-                    } else {
-                        Button("登录百度网盘") { showLogin = true }
-                    }
-                    HStack {
-                        Text("斑马文件夹")
-                        TextField("/斑马全套", text: $rootPath)
-                            .multilineTextAlignment(.trailing)
-                            .autocorrectionDisabled()
-                            .onChange(of: rootPath) { _, newValue in
-                                settings.baiduRoot = newValue.isEmpty ? "/斑马全套" : newValue
-                            }
-                    }
-                    Text("视频存在你的网盘里，第一次用先登录百度账号；文件夹位置如果不一样，在这里改。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                Section {
-                    Button("清除学习记录", role: .destructive) { showResetAlert = true }
-                }
-
-                Section("更新内容 · 斑马 \(ReleaseNotes.currentVersion)") {
-                    ForEach(updateNoteTexts, id: \.self) { text in
-                        Text(text)
-                            .font(.subheadline)
-                    }
-                }
-
-                Section("关于") {
-                    HStack {
-                        Text("当前版本")
-                        Spacer()
-                        Text("斑马 \(UpdateChecker.currentVersion)")
-                            .foregroundStyle(.secondary)
-                    }
-                    Button {
-                        checkForUpdate()
-                    } label: {
-                        HStack {
-                            Text(checkingUpdate ? "正在检查…" : "检查更新")
-                            Spacer()
-                            if checkingUpdate { ProgressView() }
-                        }
-                    }
-                    .disabled(checkingUpdate)
-                } footer: {
-                    Text("给哈哈的学习小帮手")
-                }
+                starsSection
+                baiduSection
+                resetSection
+                updateNotesSection
+                aboutSection
             }
             .scrollContentBackground(.hidden)
             .background(BanmaBackground())
