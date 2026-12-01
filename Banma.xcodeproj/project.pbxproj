@@ -139,11 +139,14 @@
 		};
 		AAAACCCF4A6D1BA537777684 = {isa = PBXBuildFile; fileRef = 97B3B5A72192F01A319197AF; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		7138106FA1A6DD16773DE80B = {
-			isa = PBXEmbedFrameworksBuildPhase;
+			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
 			files = (
 				AAAACCCF4A6D1BA537777684,
 			);
+			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		A5AB4262FA466B5A1E7E680F = {
