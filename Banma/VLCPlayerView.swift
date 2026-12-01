@@ -200,9 +200,9 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
         return String(format: "%d:%02d", total / 60, total % 60)
     }
 
-    @objc func mediaPlayerStateChanged(_ aNotification: Notification) {
-        guard let player = player, !isCleaningUp else { return }
-        switch player.state {
+    func mediaPlayerStateChanged(_ newState: VLCMediaPlayerState) {
+        guard !isCleaningUp else { return }
+        switch newState {
         case .stopping:
             if !didEnd {
                 didEnd = true

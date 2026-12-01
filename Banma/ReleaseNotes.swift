@@ -2,9 +2,12 @@ import Foundation
 
 /// 每个版本的更新内容：显示在“我的 → 更新内容”里，也用于 GitHub 发布页。
 enum ReleaseNotes {
-static let currentVersion = "1.4.2"
+static let currentVersion = "1.4.3"
 
 static let notes: [(version: String, items: [String])] = [
+("1.4.3", [
+"修好了打开视频就闪退：播放器的状态回调写错了参数类型，一播就崩，现在改对了",
+]),
 ("1.4.2", [
 "修好了所有视频都没声音：现在就算手机开了静音键，视频也有声音",
 "加了断点续播：中途退出再点开，会从上次看到的地方接着播；播完了下次从头看",
