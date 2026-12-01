@@ -19,19 +19,7 @@
 		0D69BAE0D027BF3FAA75938E = {isa = PBXBuildFile; fileRef = 8F5D7B1D57D02CF59DCF19E5; };
 		0E19E7622670C6138A71DE73 = {isa = PBXBuildFile; fileRef = 6C81EF4F5FD406C72E0BD836; };
 		A896D487829671AE02EE6522 = {isa = PBXBuildFile; fileRef = 5D2AF4004B4E57B889EB7870; };
-		FC0DB0B04E614783E3A90884 = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://code.videolan.org/videolan/VLCKit.git";
-			requirement = {
-				kind = branch;
-				branch = "master";
-			};
-		};
-		7F57D179D1F34DE66B88FF4F = {
-			isa = XCSwiftPackageProductDependency;
-			package = FC0DB0B04E614783E3A90884;
-			productName = VLCKit;
-		};
+		E92A871277FEA91BFD78F6EC = {isa = PBXBuildFile; fileRef = 97B3B5A72192F01A319197AF; };
 		1D6461717E964E06CF468A6F = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
 		63A680A5107C24E39B7B63D3 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		36998BDE542E17CFDA40C02F = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Catalog.swift; sourceTree = "<group>"; };
@@ -48,11 +36,13 @@
 		911711BD208CA397D195DDDC = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		87E6FAF2C5C93D5A405ED6CA = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Banma.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5D2AF4004B4E57B889EB7870 = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
+		97B3B5A72192F01A319197AF = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = "Vendor/VLCKit.xcframework"; sourceTree = "<group>"; };
 		C435A704C9E039CFA988D2FB = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 				A896D487829671AE02EE6522,
+				E92A871277FEA91BFD78F6EC,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -61,6 +51,7 @@
 			children = (
 				C9B20E3BFC831E4BDECEEB71,
 				43BC73316F1B285F9200336E,
+				97B3B5A72192F01A319197AF,
 			);
 			sourceTree = "<group>";
 		};
@@ -99,6 +90,7 @@
 			buildPhases = (
 				A5AB4262FA466B5A1E7E680F,
 				C435A704C9E039CFA988D2FB,
+				7138106FA1A6DD16773DE80B,
 				8F10A883232BAB559F5916AE,
 			);
 			buildRules = (
@@ -106,9 +98,6 @@
 			dependencies = (
 			);
 			name = Banma;
-			packageProductDependencies = (
-				7F57D179D1F34DE66B88FF4F,
-			);
 			productName = Banma;
 			productReference = 87E6FAF2C5C93D5A405ED6CA;
 			productType = "com.apple.product-type.application";
@@ -145,6 +134,15 @@
 			buildActionMask = 2147483647;
 			files = (
 				0E19E7622670C6138A71DE73,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AAAACCCF4A6D1BA537777684 = {isa = PBXBuildFile; fileRef = 97B3B5A72192F01A319197AF; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		7138106FA1A6DD16773DE80B = {
+			isa = PBXEmbedFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AAAACCCF4A6D1BA537777684,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -231,6 +229,10 @@
 				SWIFT_EMBED_LIBRARIES_WITH_INSTALL = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Vendor",
+				);
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -254,6 +256,10 @@
 				SWIFT_EMBED_LIBRARIES_WITH_INSTALL = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Vendor",
+				);
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
