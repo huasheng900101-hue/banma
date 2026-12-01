@@ -291,7 +291,7 @@ struct LessonPlayerView: View {
                 Button {
                     setLandscape(!isLandscape)
                 } label: {
-                    Label(isLandscape ? "切回竖屏" : "横屏播放", systemImage: isLandscape ? "rectangle.portrait" : "rectangle.landscape")
+                    Label(landscapeButtonTitle, systemImage: isLandscape ? "rectangle.portrait" : "rectangle.landscape")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity)
@@ -305,15 +305,21 @@ struct LessonPlayerView: View {
         }
         .onAppear { loadVideo() }
         .onDisappear { if isLandscape { setLandscape(false) } }
-        // 全屏盖层：把播放器转 90 度盖满整个屏幕。方向锁定时也能横过来，
+        // 全屏盖层：iPhone 上把播放器转 90 度盖满整个屏幕，方向锁定时也能横过来，
         // 不靠转手机方向，所以底下那层先空着、进度共用，关掉盖层就地续看。
+        // iPad 不转：屏幕够大，直接按当前方向铺满；转了反而会横过来 90 度。
         .fullScreenCover(isPresented: $isLandscape) {
             if case .ready(let url) = loadState {
                 ZStack {
                     Color.black.ignoresSafeArea()
-                    playerView(url: url, isFullscreen: true)
-                        .frame(width: UIScreen.main.bounds.height, height: UIScreen.main.bounds.width)
-                        .rotationEffect(.degrees(90))
+                    if UIDevice.current.userInterfaceIdiom == .pad {
+                        playerView(url: url, isFullscreen: true)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        playerView(url: url, isFullscreen: true)
+                            .frame(width: UIScreen.main.bounds.height, height: UIScreen.main.bounds.width)
+                            .rotationEffect(.degrees(90))
+                    }
                 }
                 .ignoresSafeArea()
             }
@@ -344,9 +350,18 @@ struct LessonPlayerView: View {
         })
     }
 
-    /// 全屏开关：只改状态，全屏画面是另外一层盖上去、转了 90 度的播放器。
+    /// 底部按钮的文字：iPhone 上是横屏/竖屏切换；iPad 上不转方向，就是全屏/退出全屏。
+    private var landscapeButtonTitle: String {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            return isLandscape ? "退出全屏" : "全屏播放"
+        }
+        return isLandscape ? "切回竖屏" : "横屏播放"
+    }
+
+    /// 全屏开关：只改状态；iPhone 上全屏画面是另外一层盖上去、转了 90 度的播放器，
+    /// iPad 上不转，直接按当前方向铺满。
     /// 以前是让手机转方向（UIDevice.setValue + attemptRotation），在开了方向锁定时没反应，
-    /// 所以改成盖一层旋转过的全屏播放器，锁不锁都能横过来。
+    /// 所以改成盖一层全屏播放器，锁不锁都能横过来。
     private func setLandscape(_ landscape: Bool) {
         isLandscape = landscape
     }
