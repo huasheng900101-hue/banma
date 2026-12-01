@@ -245,14 +245,30 @@ struct LessonPlayerView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("退出") { dismiss() }
+                    if isPad && stage == .watching {
+                        // iPad 看视频时：退出按钮做成玻璃浮在视频上，点按走真正的导航栏，
+                        // 不会被播放器那层的手势吃掉（1.4.8 的假顶栏点不动就是这个原因）。
+                        Button { dismiss() } label: {
+                            Text("退出")
+                                .font(.headline)
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .banmaGlass(tint: .black.opacity(0.25), interactive: true)
+                        }
+                    } else {
+                        Button("退出") { dismiss() }
+                    }
                 }
             }
-            // iPad 看视频时不要导航栏那条白条，顶栏自己画、跟着控制栏一起藏；
-            // 状态栏也跟着控制栏一起藏，点一下视频就都回来。
+            // iPad 看视频时导航栏不要底色（那条白条就是它），直接浮在视频上；
+            // 导航栏还是跟着控制栏一起藏、一起回来，状态栏也一样。
             .toolbar(isPad && stage == .watching ? .hidden : .visible, for: .navigationBar)
+            .toolbarBackground(isPad && stage == .watching ? .hidden : .visible, for: .navigationBar)
             .statusBar(hidden: isPad && stage == .watching && !arePlayerControlsVisible)
         }
+        // iPad 看视频时整个播放页走深色，导航栏的课名才是白色，浮在视频上看得清。
+        .preferredColorScheme(isPad && stage == .watching ? .dark : nil)
     }
 
     private var watchingView: some View {
@@ -292,9 +308,6 @@ struct LessonPlayerView: View {
                 }
             }
         }
-            if isPad {
-                topBarOverlay
-            }
         }
         .ifPad { $0.ignoresSafeArea().preferredColorScheme(.dark) }
         .onAppear { loadVideo() }
@@ -321,12 +334,17 @@ struct LessonPlayerView: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                         topBarOverlay
                     } else {
-                        ZStack(alignment: .top) {
-                            playerView(url: url, isFullscreen: true)
-                            topBarOverlay
+                        // 转 90 度的那层必须居中放：顶对齐的话转完只盖住上面约三分之二，
+                        // 下面留大片黑的（1.4.8 的毛病）；包一层铺满全屏的容器居中，转完正好盖满。
+                        ZStack {
+                            ZStack(alignment: .top) {
+                                playerView(url: url, isFullscreen: true)
+                                topBarOverlay
+                            }
+                            .frame(width: UIScreen.main.bounds.height, height: UIScreen.main.bounds.width)
+                            .rotationEffect(.degrees(90))
                         }
-                        .frame(width: UIScreen.main.bounds.height, height: UIScreen.main.bounds.width)
-                        .rotationEffect(.degrees(90))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
                 .ignoresSafeArea()
@@ -360,15 +378,19 @@ struct LessonPlayerView: View {
         })
     }
 
-    /// iPad 沉浸式播放的顶栏：透明浮在视频上，退出 + 课名；跟控制栏一起自动藏、点一下一起回来。
-    /// 没有底色（文字带阴影才看得清），空白处点得穿，点在视频上还是能呼出控制栏。
+    /// 全屏盖层里的顶栏：透明浮在视频上，退出 + 课名；跟控制栏一起自动藏、点一下一起回来。
+    /// 退出按钮做成玻璃、垫大一点，点按才稳；课名还是文字（空白处点得穿，点视频能呼出控制栏）。
     private var topBarOverlay: some View {
         ZStack {
             HStack {
-                Button("退出") { dismiss() }
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.7), radius: 4)
+                Button { dismiss() } label: {
+                    Text("退出")
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .banmaGlass(tint: .black.opacity(0.25), interactive: true)
+                }
                 Spacer()
             }
             Text(target.title)
