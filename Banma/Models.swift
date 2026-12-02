@@ -109,6 +109,12 @@ final class ProgressStore: ObservableObject {
     private let starsKey = "banma.stars.v1"
     private let positionsKey = "banma.positions.v1"
     private let completedDatesKey = "banma.completedDates.v1"
+    private let clearedAtKey = "banma.clearedAt.v1"
+
+    /// 上一次“清除学习记录”的时间（秒）；同步合并时用它判断哪边清过。
+    var clearedAt: Double? {
+        UserDefaults.standard.object(forKey: clearedAtKey) as? Double
+    }
 
     /// 每科手动设的起点（课/集的 id）。设了以后，今日任务就从这节开始往后推。
     /// key 是板块名：英语 / 阅读 / 思维 / 百科 / 熊猫博士。
@@ -204,6 +210,23 @@ final class ProgressStore: ObservableObject {
         stars = 0
         positions.removeAll()
         completedDates.removeAll()
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: clearedAtKey)
+        save()
+    }
+
+    /// 给同步用：把全部学习记录打包。
+    func snapshotData() -> (completed: Set<String>, dates: [String: Date], positions: [String: Double], startPoints: [String: String], startLabels: [String: String], clearedAt: Double?) {
+        (completed, completedDates, positions, startPoints, startLabels, clearedAt)
+    }
+
+    /// 给同步用：把合并后的记录整个写回来（星星按学完的课重新算）。
+    func applySnapshot(completed: Set<String>, dates: [String: Date], positions: [String: Double], startPoints: [String: String], startLabels: [String: String]) {
+        self.completed = completed
+        self.completedDates = dates
+        self.positions = positions
+        self.startPoints = startPoints
+        self.startLabels = startLabels
+        stars = completed.count
         save()
     }
 
@@ -356,6 +379,11 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(parentalLockEnabled, forKey: "banma.parentalLockEnabled") }
     }
 
+    /// 多设备同步总开关（默认关；只存在本机，不会同步到另一台）。
+    @Published var syncEnabled: Bool {
+        didSet { UserDefaults.standard.set(syncEnabled, forKey: "banma.syncEnabled") }
+    }
+
     init() {
         baiduRoot = UserDefaults.standard.string(forKey: "banma.baiduRoot") ?? "/斑马全套"
         baiduUsername = UserDefaults.standard.string(forKey: "banma.baiduUsername")
@@ -387,6 +415,7 @@ final class AppSettings: ObservableObject {
         let savedMinute = UserDefaults.standard.integer(forKey: "banma.reminderMinute")
         reminderMinute = (0...59).contains(savedMinute) ? savedMinute : 0
         parentalLockEnabled = UserDefaults.standard.bool(forKey: "banma.parentalLockEnabled")
+        syncEnabled = UserDefaults.standard.bool(forKey: "banma.syncEnabled")
     }
 
     /// 读一科每天几节：新值优先；没有新值时，旧开关关了就是 0，否则沿用旧的每天每科几节；都没有就默认 1。
@@ -395,5 +424,24 @@ final class AppSettings: ObservableObject {
         if let toggle = UserDefaults.standard.object(forKey: toggleKey) as? Bool, !toggle { return 0 }
         if (1...3).contains(oldLessons) { return oldLessons }
         return 1
+    }
+
+    /// 给同步用：把合并后的设置整个写回来（百度相关的 key 和登录不同步）。
+    func applySyncSettings(_ snapshot: SyncSettingsSnapshot) {
+        appearance = (0...2).contains(snapshot.appearance) ? snapshot.appearance : 0
+        lessonsEnglish = (0...3).contains(snapshot.lessonsEnglish) ? snapshot.lessonsEnglish : 1
+        lessonsReading = (0...3).contains(snapshot.lessonsReading) ? snapshot.lessonsReading : 1
+        lessonsThinking = (0...3).contains(snapshot.lessonsThinking) ? snapshot.lessonsThinking : 1
+        lessonsEncyclopedia = (0...3).contains(snapshot.lessonsEncyclopedia) ? snapshot.lessonsEncyclopedia : 1
+        lessonsPanda = (0...3).contains(snapshot.lessonsPanda) ? snapshot.lessonsPanda : 1
+        playbackSpeed = [0.75, 1.0, 1.25, 1.5].contains(snapshot.playbackSpeed) ? snapshot.playbackSpeed : 1.0
+        playbackVolume = (0...2).contains(snapshot.playbackVolume) ? snapshot.playbackVolume : 1.5
+        pauseOnBackground = snapshot.pauseOnBackground
+        autoHideControls = snapshot.autoHideControls
+        reminderEnabled = snapshot.reminderEnabled
+        reminderHour = (0...23).contains(snapshot.reminderHour) ? snapshot.reminderHour : 16
+        reminderMinute = (0...59).contains(snapshot.reminderMinute) ? snapshot.reminderMinute : 0
+        parentalLockEnabled = snapshot.parentalLockEnabled
+        ReminderManager.apply(enabled: reminderEnabled, hour: reminderHour, minute: reminderMinute)
     }
 }
