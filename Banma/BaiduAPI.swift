@@ -81,6 +81,65 @@ enum BaiduAPI {
         set { UserDefaults.standard.set(newValue, forKey: "banma.baiduSecret") }
     }
 
+    // MARK: - 走服务器（v1.5）：服务器上有百度登录时，文件列表和直链都走服务器拿
+
+    /// 服务器模式：填了服务器地址、服务器上有百度登录，就走服务器调百度，不用本机登录。
+    static var serverMode: Bool {
+        let sync = SyncManager.shared
+        return sync.serverBaiduConfigured && sync.serverAddressConfigured
+    }
+
+    /// 服务器上百度接口的根地址，如 https://sub.dreamnature.ccwu.cc/baidu。
+    private static var serverBaiduBase: URL? {
+        SyncManager.shared.normalizedServerURL()?.appendingPathComponent("baidu")
+    }
+
+    /// 把本机的百度登录（AppKey/Secret + token）传到服务器。
+    /// 传一次之后，服务器就用这份登录去拿文件列表和播放链接，两台设备都不用再登百度了。
+    static func uploadLoginToServer(completion: @escaping (Bool, String) -> Void) {
+        let done: (Bool, String) -> Void = { ok, message in DispatchQueue.main.async { completion(ok, message) } }
+        let sync = SyncManager.shared
+        guard let base = sync.normalizedServerURL(), let code = sync.normalizedCode() else {
+            done(false, "先填服务器地址和同步码"); return
+        }
+        guard !appKey.isEmpty, !appSecret.isEmpty else {
+            done(false, "先在设置里关联百度网盘（填 AppKey 和 SecretKey）"); return
+        }
+        validAccessToken { token in
+            guard let token = token, !token.isEmpty else {
+                done(false, "本机百度登录失效了，重新关联一次再传"); return
+            }
+            guard let refresh = readStored(key: refreshTokenKey, backupKey: refreshTokenBackupKey), !refresh.isEmpty else {
+                done(false, "找不到 refresh_token，重新关联一次再传"); return
+            }
+            let expiry = readStored(key: tokenExpiryKey, backupKey: tokenExpiryBackupKey)
+            var body: [String: Any] = [
+                "appKey": appKey,
+                "secretKey": appSecret,
+                "accessToken": token,
+                "refreshToken": refresh,
+            ]
+            if let expiry = expiry, let value = Double(expiry) { body["expiresAt"] = value }
+            guard let data = try? JSONSerialization.data(withJSONObject: body) else {
+                done(false, "打包失败"); return
+            }
+            var request = URLRequest(url: base.appendingPathComponent("baidu").appendingPathComponent("tokens"))
+            request.httpMethod = "PUT"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue(code, forHTTPHeaderField: "X-Sync-Code")
+            request.httpBody = data
+            request.timeoutInterval = 15
+            dataTask(request: request) { _, response, error in
+                if let error = error { done(false, "传不上去：\(error.localizedDescription)"); return }
+                guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                    done(false, "服务器返回了 \((response as? HTTPURLResponse)?.statusCode ?? 0)"); return
+                }
+                sync.serverBaiduConfigured = true
+                done(true, "已传到服务器")
+            }
+        }
+    }
+
     /// 百度授权页（oob 模式：用户在页面上看到授权码，复制回来粘贴）。
     static func authorizeURL(appKey: String) -> URL? {
         var components = URLComponents(string: "https://openapi.baidu.com/oauth/2.0/authorize")!
@@ -192,6 +251,11 @@ enum BaiduAPI {
     /// 拿一个能用的 access_token：没过期直接用，快过期或过期了就自动续期。
     /// 没关联过返回 nil。
     static func validAccessToken(completion: @escaping (String?) -> Void) {
+        if serverMode {
+            // 走服务器：token 在服务器那边，这里只给调用方一个占位符，list/dlinks 会忽略它。
+            DispatchQueue.main.async { completion("server") }
+            return
+        }
         if let access = readStored(key: accessTokenKey, backupKey: accessTokenBackupKey), !access.isEmpty,
            let expiryText = readStored(key: tokenExpiryKey, backupKey: tokenExpiryBackupKey),
            let expiry = TimeInterval(expiryText),
@@ -253,16 +317,31 @@ enum BaiduAPI {
 
     /// 列某个文件夹。返回 errno 非 0 时按网盘错误处理。
     static func list(dir: String, token: String, completion: @escaping (Result<[FileEntry], BaiduError>) -> Void) {
-        var components = URLComponents(string: "https://pan.baidu.com/rest/2.0/xpan/file")!
-        components.queryItems = [
-            URLQueryItem(name: "method", value: "list"),
-            URLQueryItem(name: "dir", value: dir),
-            URLQueryItem(name: "order", value: "name"),
-            URLQueryItem(name: "desc", value: "0"),
-            URLQueryItem(name: "limit", value: "1000"),
-            URLQueryItem(name: "access_token", value: token),
-        ]
-        let request = URLRequest(url: components.url!)
+        var request: URLRequest
+        if serverMode, let base = serverBaiduBase {
+            // 走服务器：服务器拿自己的 token 去调百度，app 不用再登百度。
+            var components = URLComponents(string: base.absoluteString + "/rest/2.0/xpan/file")!
+            components.queryItems = [
+                URLQueryItem(name: "method", value: "list"),
+                URLQueryItem(name: "dir", value: dir),
+                URLQueryItem(name: "order", value: "name"),
+                URLQueryItem(name: "desc", value: "0"),
+                URLQueryItem(name: "limit", value: "1000"),
+            ]
+            request = URLRequest(url: components.url!)
+            request.setValue(SyncManager.shared.normalizedCode() ?? "", forHTTPHeaderField: "X-Sync-Code")
+        } else {
+            var components = URLComponents(string: "https://pan.baidu.com/rest/2.0/xpan/file")!
+            components.queryItems = [
+                URLQueryItem(name: "method", value: "list"),
+                URLQueryItem(name: "dir", value: dir),
+                URLQueryItem(name: "order", value: "name"),
+                URLQueryItem(name: "desc", value: "0"),
+                URLQueryItem(name: "limit", value: "1000"),
+                URLQueryItem(name: "access_token", value: token),
+            ]
+            request = URLRequest(url: components.url!)
+        }
         dataTask(request: request) { data, _, error in
             let done: (Result<[FileEntry], BaiduError>) -> Void = { result in
                 DispatchQueue.main.async { completion(result) }
@@ -306,15 +385,28 @@ enum BaiduAPI {
 
     /// 一批 fs_id 一次拿直链。直链后面拼上 access_token 才能播、才能看。
     static func dlinks(fsIds: [Int64], token: String, completion: @escaping (Result<[Int64: URL], BaiduError>) -> Void) {
-        var components = URLComponents(string: "https://pan.baidu.com/rest/2.0/xpan/multimedia")!
         let fidlist = "[" + fsIds.map(String.init).joined(separator: ",") + "]"
-        components.queryItems = [
-            URLQueryItem(name: "method", value: "filemetas"),
-            URLQueryItem(name: "fsids", value: fidlist),
-            URLQueryItem(name: "dlink", value: "1"),
-            URLQueryItem(name: "access_token", value: token),
-        ]
-        let request = URLRequest(url: components.url!)
+        let viaServer = serverMode
+        var request: URLRequest
+        if viaServer, let base = serverBaiduBase {
+            var components = URLComponents(string: base.absoluteString + "/rest/2.0/xpan/multimedia")!
+            components.queryItems = [
+                URLQueryItem(name: "method", value: "filemetas"),
+                URLQueryItem(name: "fsids", value: fidlist),
+                URLQueryItem(name: "dlink", value: "1"),
+            ]
+            request = URLRequest(url: components.url!)
+            request.setValue(SyncManager.shared.normalizedCode() ?? "", forHTTPHeaderField: "X-Sync-Code")
+        } else {
+            var components = URLComponents(string: "https://pan.baidu.com/rest/2.0/xpan/multimedia")!
+            components.queryItems = [
+                URLQueryItem(name: "method", value: "filemetas"),
+                URLQueryItem(name: "fsids", value: fidlist),
+                URLQueryItem(name: "dlink", value: "1"),
+                URLQueryItem(name: "access_token", value: token),
+            ]
+            request = URLRequest(url: components.url!)
+        }
         dataTask(request: request) { data, _, error in
             let done: (Result<[Int64: URL], BaiduError>) -> Void = { result in
                 DispatchQueue.main.async { completion(result) }
@@ -334,7 +426,9 @@ enum BaiduAPI {
                 if link.hasPrefix("http://") {
                     link = "https://" + link.dropFirst("http://".count)
                 }
-                link += (link.contains("?") ? "&" : "?") + "access_token=" + token
+                if !viaServer {
+                    link += (link.contains("?") ? "&" : "?") + "access_token=" + token
+                }
                 if let url = URL(string: link) { map[entry.fsId] = url }
             }
             done(.success(map))
