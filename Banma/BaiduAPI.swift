@@ -102,6 +102,9 @@ enum BaiduAPI {
         guard let base = sync.normalizedServerURL(), let code = sync.normalizedCode() else {
             done(false, "先填服务器地址和同步码"); return
         }
+        guard sync.isValidCode else {
+            done(false, "同步码不对：要 8 位字母或数字，不能有 0 和 1，点“换一个”生成一个"); return
+        }
         guard !appKey.isEmpty, !appSecret.isEmpty else {
             done(false, "先在设置里关联百度网盘（填 AppKey 和 SecretKey）"); return
         }
