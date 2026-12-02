@@ -16,6 +16,8 @@
 		638E2BDED7AF208613D83D98 = {isa = PBXBuildFile; fileRef = 57E3EB325DBC91FDC9376428; };
 		8F1F763600A0B9A915872EBE = {isa = PBXBuildFile; fileRef = 3C689F939A97E121ADD049D7; };
 		8B2C3D4E5F60718293A4B5C6 = {isa = PBXBuildFile; fileRef = 7A1B2C3D4E5F60718293A4B5; };
+		D6774EFF4CD17F764BC11A8C = {isa = PBXBuildFile; fileRef = A07116D1A6C9C91B98EDB924; };
+		3D5CAA58D86887416EA4B7C3 = {isa = PBXBuildFile; fileRef = F92CDF1B4820A7C24B0394A4; };
 		464D6329D3271E49C8E4C7F2 = {isa = PBXBuildFile; fileRef = 18AC4BCA22B5770FF44F64E3; };
 		0D69BAE0D027BF3FAA75938E = {isa = PBXBuildFile; fileRef = 8F5D7B1D57D02CF59DCF19E5; };
 		0E19E7622670C6138A71DE73 = {isa = PBXBuildFile; fileRef = 6C81EF4F5FD406C72E0BD836; };
@@ -32,6 +34,8 @@
 		57E3EB325DBC91FDC9376428 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		3C689F939A97E121ADD049D7 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VLCPlayerView.swift; sourceTree = "<group>"; };
 		7A1B2C3D4E5F60718293A4B5 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncManager.swift; sourceTree = "<group>"; };
+		A07116D1A6C9C91B98EDB924 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuizService.swift; sourceTree = "<group>"; };
+		F92CDF1B4820A7C24B0394A4 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuizView.swift; sourceTree = "<group>"; };
 		18AC4BCA22B5770FF44F64E3 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glass.swift; sourceTree = "<group>"; };
 		8F5D7B1D57D02CF59DCF19E5 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaiduAPI.swift; sourceTree = "<group>"; };
 		6C81EF4F5FD406C72E0BD836 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -75,6 +79,8 @@
 				57E3EB325DBC91FDC9376428,
 				3C689F939A97E121ADD049D7,
 				7A1B2C3D4E5F60718293A4B5,
+				A07116D1A6C9C91B98EDB924,
+				F92CDF1B4820A7C24B0394A4,
 			);
 			path = Banma;
 			sourceTree = "<group>";
@@ -169,6 +175,8 @@
 				638E2BDED7AF208613D83D98,
 				8F1F763600A0B9A915872EBE,
 				8B2C3D4E5F60718293A4B5C6,
+				D6774EFF4CD17F764BC11A8C,
+				3D5CAA58D86887416EA4B7C3,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -226,11 +234,11 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 17;
+				CURRENT_PROJECT_VERSION = 19;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Banma/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.5.0;
+				MARKETING_VERSION = 1.6.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.dream.banma;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMBED_LIBRARIES_WITH_INSTALL = YES;
@@ -253,11 +261,11 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 17;
+				CURRENT_PROJECT_VERSION = 19;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Banma/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.5.0;
+				MARKETING_VERSION = 1.6.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.dream.banma;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMBED_LIBRARIES_WITH_INSTALL = YES;
