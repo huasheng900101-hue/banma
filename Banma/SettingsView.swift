@@ -6,8 +6,11 @@ import UserNotifications
 struct SettingsView: View {
     @EnvironmentObject var progress: ProgressStore
     @EnvironmentObject var settings: AppSettings
+    @EnvironmentObject var sync: SyncManager
     @State private var showLink = false
     @State private var rootPath = ""
+    @State private var serverURLText = ""
+    @State private var baiduUploadMessage = ""
     @State private var showResetAlert = false
     @State private var showResetAlert2 = false
     @State private var checkingUpdate = false
@@ -164,6 +167,76 @@ struct SettingsView: View {
         }
     }
 
+    private var syncSection: some View {
+        Section("多设备同步") {
+            Toggle("多设备同步", isOn: $settings.syncEnabled)
+                .onChange(of: settings.syncEnabled) { _, on in
+                    if on { sync.syncNowIfConfigured() }
+                }
+            HStack {
+                Text("服务器地址")
+                TextField("https://…", text: $serverURLText)
+                    .multilineTextAlignment(.trailing)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .onChange(of: serverURLText) { _, newValue in
+                        sync.serverURL = newValue
+                    }
+            }
+            .disabled(!settings.syncEnabled)
+            HStack {
+                Text("同步码")
+                TextField("XXXX-XXXX", text: $sync.syncCode)
+                    .multilineTextAlignment(.trailing)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.characters)
+                Button("换一个") { sync.regenerateCode() }
+            }
+            .disabled(!settings.syncEnabled)
+            Button(sync.isSyncing ? "正在同步…" : "立即同步") {
+                sync.syncNow()
+            }
+            .disabled(sync.isSyncing || !sync.isConfigured || !settings.syncEnabled)
+            HStack {
+                Text("状态")
+                Spacer()
+                Text(syncStatusText)
+                    .foregroundStyle(.secondary)
+            }
+            HStack {
+                Text("百度走服务器")
+                Spacer()
+                Text(sync.serverBaiduConfigured ? "服务器上有登录" : "服务器上还没有登录")
+                    .foregroundStyle(.secondary)
+            }
+            Button("把百度登录传到服务器") {
+                baiduUploadMessage = "正在传…"
+                BaiduAPI.uploadLoginToServer { _, message in
+                    baiduUploadMessage = message
+                }
+            }
+            .disabled(settings.baiduUsername == nil || !sync.serverAddressConfigured)
+            if !baiduUploadMessage.isEmpty {
+                Text(baiduUploadMessage)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Text("两台设备填同一个同步码，学习记录（学完的课、星星、看到哪、每科起点、设置）就会通过你的服务器同步，在另一台上接着学。百度登录不同步，每台设备自己登。服务器地址要带 http:// 或 https://，有条件尽量用 https。百度也可以走服务器：把登录传上去之后，两台设备都不用再登百度了，视频还是直接从百度播，不经过服务器。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var syncStatusText: String {
+        if let last = sync.lastSync {
+            let formatter = DateFormatter()
+            formatter.dateFormat = "M月d日 HH:mm"
+            let timeText = formatter.string(from: last)
+            return "\(sync.statusMessage) · 上次 \(timeText)"
+        }
+        return sync.statusMessage
+    }
+
     private var resetSection: some View {
         Section {
             Button("清除学习记录", role: .destructive) {
@@ -211,6 +284,7 @@ struct SettingsView: View {
                 reminderSection
                 parentLockSection
                 baiduSection
+                syncSection
                 resetSection
                 aboutSection
             }
@@ -220,6 +294,8 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 rootPath = settings.baiduRoot
+                serverURLText = sync.serverURL
+                sync.refreshServerBaiduStatus()
                 BaiduAPI.refreshLogin { name in settings.baiduUsername = name }
             }
             .sheet(isPresented: $showLink, onDismiss: {
