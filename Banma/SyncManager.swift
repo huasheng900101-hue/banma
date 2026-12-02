@@ -259,6 +259,10 @@ final class SyncManager: ObservableObject {
             setStatus("服务器地址不对，检查一下")
             return
         }
+        guard isValidCode else {
+            setStatus("同步码不对：要 8 位字母或数字，不能有 0 和 1，点“换一个”生成一个")
+            return
+        }
         isSyncing = true
         setStatus("正在同步…")
         let local = snapshot(progress: progress, settings: settings)
@@ -416,5 +420,13 @@ final class SyncManager: ObservableObject {
             .replacingOccurrences(of: " ", with: "")
             .uppercased()
         return code.isEmpty ? nil : code
+    }
+
+    /// 同步码必须是 8 位：字母 A-Z（不含 I、L、O）+ 数字 2-9（不含 0、1），
+    /// 和服务器认的格式一致。填错了服务器会报 401/404，不如在本地先拦下来，直接告诉他。
+    var isValidCode: Bool {
+        guard let code = normalizedCode(), code.count == 8 else { return false }
+        let allowed = CharacterSet(charactersIn: "ABCDEFGHJKMNPQRSTUVWXYZ23456789")
+        return code.unicodeScalars.allSatisfy { allowed.contains($0) }
     }
 }
