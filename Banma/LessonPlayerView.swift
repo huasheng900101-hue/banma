@@ -278,7 +278,7 @@ struct LessonPlayerView: View {
             }
             // iPad 看视频时导航栏不要底色（那条白条就是它），直接浮在视频上；
             // 导航栏还是跟着控制栏一起藏、一起回来，状态栏也一样。
-            .toolbar(isPad && stage == .watching ? .hidden : .visible, for: .navigationBar)
+            .toolbar(isPad && stage == .watching && !arePlayerControlsVisible ? .hidden : .visible, for: .navigationBar)
             .toolbarBackground(isPad && stage == .watching ? .hidden : .visible, for: .navigationBar)
             .statusBar(hidden: isPad && stage == .watching && !arePlayerControlsVisible)
         }
