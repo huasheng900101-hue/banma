@@ -77,7 +77,10 @@ enum PlayTarget: Identifiable {
         let firstPart = name.split(separator: ".").first.map(String.init) ?? ""
         switch self {
         case .lesson(let l):
-            return name == l.fileName
+            // 有的级别文件是 1.mp4，有的补 0 写成 01.mp4（语文 S2 就是），两个都认：
+            // 文件名去掉扩展名是纯数字、数字等于课号就行。
+            let base = (name as NSString).deletingPathExtension
+            return BaiduAPI.isVideoFile(name) && Int(base) == l.number
         case .episode(let e):
             return BaiduAPI.isVideoFile(name) && BaiduAPI.episodeNumber(from: name) == e.index
         case .rhyme(let r):
@@ -214,6 +217,9 @@ struct LessonPlayerView: View {
     /// 这节课的题（v1.6）：打开播放页就提前取，播完有题就先答题；没取到就直接进复习。
     @State private var quiz: LessonQuiz?
     @State private var quizFetchDone = false
+    /// 这节课的总时长（秒，服务器事先探到的）：有些视频（.ts）VLC 自己拿不到时长，
+    /// 0 表示不知道，播放器里总时长显示 --:--，不显示假的 0:00。
+    @State private var knownDuration: Double = 0
     @State private var isLandscape = false
     /// 播放器控制栏现在是不是亮着：iPad 顶栏跟着它一起藏、一起回来。
     @State private var arePlayerControlsVisible = true
@@ -322,6 +328,7 @@ struct LessonPlayerView: View {
         .onAppear {
             loadVideo()
             prefetchQuiz()
+            fetchDuration()
         }
         // iPhone 上一点开课就直接进横屏全屏：视频一取到就自动打开盖层，不用再点全屏按钮。
         // 只自动进一次，用户自己退出全屏后不再强行进（点控制栏的全屏按钮还能再进）。
@@ -360,6 +367,9 @@ struct LessonPlayerView: View {
                     }
                 }
                 .ignoresSafeArea()
+                // iPhone 横屏全屏时，顶部的时间和信号栏（状态栏）也要藏起来，视频铺满整个屏幕；
+                // iPad 保持原来的样子（导航栏那套已经在管它了）。
+                .statusBar(hidden: !isPad)
             }
         }
     }
@@ -385,7 +395,7 @@ struct LessonPlayerView: View {
             progress.savePosition(target.id, seconds)
         }, onFullscreen: {
             isLandscape = !isFullscreen
-        }, onControlsVisibilityChanged: { visible in
+        }, knownDuration: knownDuration, onControlsVisibilityChanged: { visible in
             arePlayerControlsVisible = visible
         })
     }
@@ -424,6 +434,26 @@ struct LessonPlayerView: View {
     /// 所以改成盖一层全屏播放器，锁不锁都能横过来。
     private func setLandscape(_ landscape: Bool) {
         isLandscape = landscape
+    }
+
+    /// 问服务器要这节课的总时长：有些视频（.ts）VLC 自己拿不到时长，进度条不动、总时长显示 0:00，
+    /// 服务器事先用 ffprobe 探一次就知道了，探过一次就记下来，下次直接拿。
+    /// 没配服务器、或者问不到，就还是 0（播放器里显示 --:--），不报错、不卡住。
+    private func fetchDuration() {
+        let sync = SyncManager.shared
+        guard sync.serverAddressConfigured,
+              let base = sync.normalizedServerURL(),
+              let code = sync.normalizedCode(),
+              let url = URL(string: base.absoluteString + "/duration/" + QuizService.quizKey(for: target.id)) else { return }
+        var request = URLRequest(url: url)
+        request.setValue(code, forHTTPHeaderField: "X-Sync-Code")
+        request.timeoutInterval = 20
+        URLSession.shared.dataTask(with: request) { data, _, _ in
+            guard let data = data,
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let seconds = obj["duration"] as? Double, seconds > 0 else { return }
+            DispatchQueue.main.async { self.knownDuration = seconds }
+        }.resume()
     }
 
     /// 播完了：有题就先答题，没题（还没生成、或者没配服务器）就直接进复习，不卡住打卡。
