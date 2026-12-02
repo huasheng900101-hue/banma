@@ -211,6 +211,9 @@ struct LessonPlayerView: View {
     @State private var stage: Stage = .watching
     @State private var loadState: VideoLoadState = .loading
     @State private var resolvedFolder: String?
+    /// 这节课的题（v1.6）：打开播放页就提前取，播完有题就先答题；没取到就直接进复习。
+    @State private var quiz: LessonQuiz?
+    @State private var quizFetchDone = false
     @State private var isLandscape = false
     /// 播放器控制栏现在是不是亮着：iPad 顶栏跟着它一起藏、一起回来。
     @State private var arePlayerControlsVisible = true
@@ -220,7 +223,7 @@ struct LessonPlayerView: View {
     /// 是不是 iPad：iPad 的播放页是沉浸式全屏；iPhone 一点开课就自动进横屏全屏盖层。
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
-    enum Stage { case watching, reviewing, done }
+    enum Stage { case watching, quizzing, reviewing, done }
 
     enum VideoLoadState: Equatable {
         case loading
@@ -234,6 +237,12 @@ struct LessonPlayerView: View {
                 switch stage {
                 case .watching:
                     watchingView
+                case .quizzing:
+                    if let quiz = quiz {
+                        QuizView(quiz: quiz, accentColor: target.accentColor) { stage = .reviewing }
+                    } else {
+                        ReviewView(target: target) { stage = .done }
+                    }
                 case .reviewing:
                     ReviewView(target: target) { stage = .done }
                 case .done:
@@ -310,7 +319,10 @@ struct LessonPlayerView: View {
         }
         }
         .ifPad { $0.ignoresSafeArea().preferredColorScheme(.dark) }
-        .onAppear { loadVideo() }
+        .onAppear {
+            loadVideo()
+            prefetchQuiz()
+        }
         // iPhone 上一点开课就直接进横屏全屏：视频一取到就自动打开盖层，不用再点全屏按钮。
         // 只自动进一次，用户自己退出全屏后不再强行进（点控制栏的全屏按钮还能再进）。
         .onChange(of: loadState) { _, newValue in
@@ -362,10 +374,10 @@ struct LessonPlayerView: View {
                       pauseOnBackground: settings.pauseOnBackground,
                       autoHideControls: settings.autoHideControls,
                       onEnded: {
-            // 播完了，位置清掉，下次从头看
+            // 播完了，位置清掉，下次从头看；有题就先答题，没题直接进复习
             progress.clearPosition(target.id)
             if isFullscreen { isLandscape = false }
-            stage = .reviewing
+            finishWatching()
         }, onFailed: {
             if isFullscreen { isLandscape = false }
             loadState = .failed("这个视频播不起来，点重试再试一次。")
@@ -412,6 +424,27 @@ struct LessonPlayerView: View {
     /// 所以改成盖一层全屏播放器，锁不锁都能横过来。
     private func setLandscape(_ landscape: Bool) {
         isLandscape = landscape
+    }
+
+    /// 播完了：有题就先答题，没题（还没生成、或者没配服务器）就直接进复习，不卡住打卡。
+    private func finishWatching() {
+        if quiz != nil {
+            stage = .quizzing
+        } else {
+            stage = .reviewing
+        }
+    }
+
+    /// 打开播放页就提前取题：视频要播好几分钟，取题不到一秒，播完时题基本已经在了。
+    /// 取题失败也不报错，播完直接进复习，下次打开再取。
+    private func prefetchQuiz() {
+        guard !quizFetchDone else { return }
+        quizFetchDone = true
+        QuizService.fetch(lessonId: target.id) { fetched in
+            DispatchQueue.main.async {
+                self.quiz = fetched
+            }
+        }
     }
 
     /// 直接拿视频的直链（先动态找到文件夹，再找文件），用内置播放器播
