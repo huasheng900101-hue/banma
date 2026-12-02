@@ -14,6 +14,10 @@ struct VLCPlayerView: UIViewControllerRepresentable {
     let onFailed: () -> Void
     let onPosition: (Double) -> Void
     let onFullscreen: () -> Void
+    /// 服务器事先探到的总时长（秒）：有些视频（.ts）VLC 自己拿不到时长，
+    /// media.length 一直是 0，进度条不动、总时长显示 0:00；有这个数就用它。
+    /// 0 表示不知道，显示 --:--，绝不显示假的 0:00。
+    let knownDuration: Double
     /// 控制栏显隐变化时告诉外面一声，iPad 顶栏跟着一起藏/一起回来。
     /// 注意：这里不能写 `= nil` 默认值——显式 init 里会再赋一次值，`let` 被初始化两次就编不过（#11 的教训）。
     let onControlsVisibilityChanged: ((Bool) -> Void)?
@@ -29,6 +33,7 @@ struct VLCPlayerView: UIViewControllerRepresentable {
          onFailed: @escaping () -> Void,
          onPosition: @escaping (Double) -> Void,
          onFullscreen: @escaping () -> Void,
+         knownDuration: Double = 0,
          onControlsVisibilityChanged: ((Bool) -> Void)? = nil) {
         self.url = url
         self.playbackSpeed = playbackSpeed
@@ -40,6 +45,7 @@ struct VLCPlayerView: UIViewControllerRepresentable {
         self.onFailed = onFailed
         self.onPosition = onPosition
         self.onFullscreen = onFullscreen
+        self.knownDuration = knownDuration
         self.onControlsVisibilityChanged = onControlsVisibilityChanged
     }
 
@@ -55,6 +61,7 @@ struct VLCPlayerView: UIViewControllerRepresentable {
         vc.onFailed = onFailed
         vc.onPosition = onPosition
         vc.onFullscreen = onFullscreen
+        vc.knownDuration = knownDuration
         vc.onControlsVisibilityChanged = onControlsVisibilityChanged
         return vc
     }
@@ -63,6 +70,7 @@ struct VLCPlayerView: UIViewControllerRepresentable {
         uiViewController.volume = volume
         uiViewController.pauseOnBackground = pauseOnBackground
         uiViewController.autoHideControls = autoHideControls
+        uiViewController.knownDuration = knownDuration
         uiViewController.onFullscreen = onFullscreen
         uiViewController.onControlsVisibilityChanged = onControlsVisibilityChanged
         uiViewController.applyVolume()
@@ -88,6 +96,7 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate, U
     var onFailed: (() -> Void)?
     var onPosition: ((Double) -> Void)?
     var onFullscreen: (() -> Void)?
+    var knownDuration: Double = 0
     var onControlsVisibilityChanged: ((Bool) -> Void)?
 
     private var player: VLCMediaPlayer?
@@ -190,7 +199,7 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate, U
 
         durationLabel = UILabel()
         durationLabel.translatesAutoresizingMaskIntoConstraints = false
-        durationLabel.text = "0:00"
+        durationLabel.text = "--:--"
         durationLabel.textColor = .white
         durationLabel.font = .systemFont(ofSize: 13)
         controlsView.addSubview(durationLabel)
@@ -326,7 +335,7 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate, U
     @objc private func sliderChanged() {
         guard let player = player else { return }
         player.position = Double(seekSlider.value)
-        let total = Double(player.media?.length.intValue ?? 0) / 1000.0
+        let total = totalDuration()
         if total > 0 {
             let seconds = Double(seekSlider.value) * total
             currentLabel.text = formatTime(seconds)
@@ -338,9 +347,17 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate, U
         isScrubbing = false
     }
 
+    /// 总时长（秒）：VLC 自己的 media.length 优先；有些视频（.ts）它一直是 0，
+    /// 那就用服务器事先探到的时长；两个都没有就是 0（显示 --:--，不显示假的 0:00）。
+    private func totalDuration() -> Double {
+        let mediaTotal = Double(player?.media?.length.intValue ?? 0) / 1000.0
+        if mediaTotal > 0 { return mediaTotal }
+        return knownDuration
+    }
+
     private func tick() {
         guard let player = player, !isCleaningUp else { return }
-        let total = Double(player.media?.length.intValue ?? 0) / 1000.0
+        let total = totalDuration()
         let current = Double(player.time.intValue) / 1000.0
 
         if !didSeekToStart, total > 0, startPosition > 0 {
@@ -361,7 +378,9 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate, U
         let totalSecond = Int(total)
         if totalSecond != displayedTotal {
             displayedTotal = totalSecond
-            durationLabel.text = formatTime(total)
+            // 总时长不知道时显示 --:--，不要显示假的 0:00；
+            // 服务器探到时长、或者 VLC 后来自己认出来了，这里会跟着变过来。
+            durationLabel.text = total > 0 ? formatTime(total) : "--:--"
         }
         playButton.setImage(UIImage(systemName: player.isPlaying ? "pause.fill" : "play.fill"), for: .normal)
 
